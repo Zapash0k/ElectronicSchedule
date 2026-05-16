@@ -27,7 +27,8 @@ public class GenericRepository<T> : IRepository<T> where T : class
 
     public async Task<T?> GetByIdAsync(int id)
     {
-        return await _dbSet.FindAsync(id);
+        return await _dbSet.AsNoTracking()
+            .FirstOrDefaultAsync(e => EF.Property<int>(e, "Id") == id);
     }
 
     public async Task AddAsync(T entity)
