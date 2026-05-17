@@ -27,7 +27,8 @@ public class GenericRepository<T> : IRepository<T> where T : class
 
     public async Task<T?> GetByIdAsync(int id)
     {
-        return await _dbSet.FindAsync(id);
+        return await _dbSet.AsNoTracking()
+            .FirstOrDefaultAsync(e => EF.Property<int>(e, "Id") == id);
     }
 
     public async Task AddAsync(T entity)
@@ -37,11 +38,29 @@ public class GenericRepository<T> : IRepository<T> where T : class
 
     public void Update(T entity)
     {
-        _dbSet.Update(entity);
+        var entry = _context.Entry(entity);
+        if (entry.State == EntityState.Detached)
+            _dbSet.Attach(entity);
+        entry.State = EntityState.Modified;
     }
 
     public void Delete(T entity)
     {
+        var entry = _context.Entry(entity);
+        if (entry.State == EntityState.Detached)
+        {
+            var keyValue = entry.Property("Id").CurrentValue;
+            var tracked = _context.ChangeTracker.Entries<T>()
+                .FirstOrDefault(e => Equals(e.Property("Id").CurrentValue, keyValue));
+
+            if (tracked != null)
+            {
+                tracked.State = EntityState.Deleted;
+                return;
+            }
+
+            _dbSet.Attach(entity);
+        }
         _dbSet.Remove(entity);
     }
 }
