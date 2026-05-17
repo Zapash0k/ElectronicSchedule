@@ -1,6 +1,4 @@
-﻿using Schedule.DAL.Entities;
-
-namespace Schedule.DAL.Repositories.Interfaces;
+﻿namespace Schedule.DAL.Repositories.Interfaces;
 
 public interface IUnitOfWork : IDisposable
 {
