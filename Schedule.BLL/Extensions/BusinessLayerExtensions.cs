@@ -1,5 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using AutoMapper;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Schedule.BLL.Mapping;
 using Schedule.DAL.Context;
 using Schedule.DAL.Repositories;
 using Schedule.DAL.Repositories.Interfaces;
@@ -16,6 +18,10 @@ public static class BusinessLayerExtensions
             options.UseSqlServer(connectionString));
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+        services.AddAutoMapper(cfg => cfg.AddProfile<ScheduleMappingProfile>());
+
+        // BLL сервіси — Програміст 2 і 3 додадуть свої після реалізації
 
         return services;
     }
