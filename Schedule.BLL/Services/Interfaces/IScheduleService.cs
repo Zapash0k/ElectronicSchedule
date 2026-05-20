@@ -1,19 +1,7 @@
-<<<<<<< HEAD
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using Schedule.BLL.DTO;
 
-namespace Schedule.BLL.Services.Interfaces
-{
-    internal interface Interface1
-    {
-    }
-}
-=======
-﻿using Schedule.BLL.DTO;
 namespace Schedule.BLL.Services.Interfaces;
+
 public interface IScheduleService
 {
     Task<IEnumerable<LessonDTO>> GetScheduleAsync(FilterDTO filter);
@@ -23,7 +11,5 @@ public interface IScheduleService
     Task<LessonDTO> AddLessonAsync(CreateLessonDTO dto);
     Task<LessonDTO> UpdateLessonAsync(int id, CreateLessonDTO dto);
     Task DeleteLessonAsync(int id);
-    Task<IEnumerable<object>> GetAllGroupsAsync();
-    Task<IEnumerable<object>> GetAllClassroomsAsync();
+    Task<IEnumerable<TeacherDTO>> GetAllTeachersAsync();
 }
->>>>>>> e44c7f96eeda963b07c5be2db443eef582009813
