@@ -8,7 +8,7 @@ public class ScheduleMappingProfile : Profile
 {
     public ScheduleMappingProfile()
     {
-        // Lesson → LessonDTO
+        // Lesson => LessonDTO
         CreateMap<Lesson, LessonDTO>()
             .ForMember(dto => dto.DisciplineName,
                 opt => opt.MapFrom(l => l.Discipline.Name))
@@ -22,15 +22,20 @@ public class ScheduleMappingProfile : Profile
             .ForMember(dto => dto.ClassroomBuilding,
                 opt => opt.MapFrom(l => l.Classroom.Building));
 
-        // CreateLessonDTO → Lesson
+        // CreateLessonDTO => Lesson
         CreateMap<CreateLessonDTO, Lesson>();
 
-        // Teacher → TeacherDTO
+        // Teacher => TeacherDTO
         CreateMap<Teacher, TeacherDTO>()
             .ForMember(dto => dto.DepartmentName,
                 opt => opt.MapFrom(t => t.Department.Name));
 
-        // User → UserDTO
+        // User => UserDTO
         CreateMap<User, UserDTO>();
+
+        //Group => GroupDTO
+        CreateMap<Group, GroupDTO>()
+            .ForMember(dto => dto.DepartmentName,
+                opt => opt.MapFrom(g => g.Department.Name));
     }
 }
