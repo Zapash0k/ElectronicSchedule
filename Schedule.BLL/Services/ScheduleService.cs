@@ -1,21 +1,10 @@
-<<<<<<< HEAD
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace Schedule.BLL.Services
-{
-    internal class ScheduleService
-    {
-=======
-﻿using AutoMapper;
+using AutoMapper;
 using Schedule.BLL.DTO;
 using Schedule.BLL.Exceptions;
 using Schedule.BLL.Services.Interfaces;
 using Schedule.DAL.Entities;
 using Schedule.DAL.Repositories.Interfaces;
+
 namespace Schedule.BLL.Services;
 
 public class ScheduleService : IScheduleService
@@ -29,6 +18,7 @@ public class ScheduleService : IScheduleService
         _mapper = mapper;
     }
 
+    // Повертає розклад з фільтрацією — фільтруємо в памяті після GetAllAsync
     public async Task<IEnumerable<LessonDTO>> GetScheduleAsync(FilterDTO filter)
     {
         var lessons = await _uow.Lessons.GetAllAsync();
@@ -70,13 +60,14 @@ public class ScheduleService : IScheduleService
 
     public async Task<LessonDTO> AddLessonAsync(CreateLessonDTO dto)
     {
-        await ValidateCreateDtoAsync(dto);
+        await ValidateAsync(dto);
         await CheckConflictAsync(dto, excludeId: null);
 
         var lesson = _mapper.Map<Lesson>(dto);
         await _uow.Lessons.AddAsync(lesson);
         await _uow.SaveAsync();
 
+        // після збереження EF заповнив Id — підтягуємо з Include
         var created = await _uow.Lessons.GetByIdAsync(lesson.Id)
             ?? throw new NotFoundException(nameof(Lesson), lesson.Id);
         return _mapper.Map<LessonDTO>(created);
@@ -84,14 +75,14 @@ public class ScheduleService : IScheduleService
 
     public async Task<LessonDTO> UpdateLessonAsync(int id, CreateLessonDTO dto)
     {
-        var existing = await _uow.Lessons.GetByIdAsync(id)
+        var lesson = await _uow.Lessons.GetByIdAsync(id)
             ?? throw new NotFoundException(nameof(Lesson), id);
 
-        await ValidateCreateDtoAsync(dto);
+        await ValidateAsync(dto);
         await CheckConflictAsync(dto, excludeId: id);
 
-        _mapper.Map(dto, existing);
-        _uow.Lessons.Update(existing);
+        _mapper.Map(dto, lesson);
+        _uow.Lessons.Update(lesson);
         await _uow.SaveAsync();
 
         var updated = await _uow.Lessons.GetByIdAsync(id)
@@ -108,39 +99,29 @@ public class ScheduleService : IScheduleService
         await _uow.SaveAsync();
     }
 
-    public async Task<IEnumerable<object>> GetAllGroupsAsync()
+    public async Task<IEnumerable<TeacherDTO>> GetAllTeachersAsync()
     {
-        var groups = await _uow.Groups.GetAllAsync();
-        return groups.Select(g => new { g.Id, g.Name });
+        var teachers = await _uow.Teachers.GetAllAsync();
+        return _mapper.Map<IEnumerable<TeacherDTO>>(teachers);
     }
 
-    public async Task<IEnumerable<object>> GetAllClassroomsAsync()
-    {
-        var classrooms = await _uow.Classrooms.GetAllAsync();
-        return classrooms.Select(c => new { c.Id, c.Number, c.Building });
-    }
-
-    // private helpers 
-
-    private async Task ValidateCreateDtoAsync(CreateLessonDTO dto)
+    // Перевіряємо що Teacher/Group/Classroom/Discipline існують в БД
+    // GetByIdAsync повертає null якщо не знайдено — кидаємо NotFoundException
+    private async Task ValidateAsync(CreateLessonDTO dto)
     {
         if (dto.LessonNumber is < 1 or > 8)
             throw new ValidationException("Номер пари має бути від 1 до 8.");
 
-        var teacher = await _uow.Teachers.GetByIdAsync(dto.TeacherId);
-        if (teacher is null)
+        if (await _uow.Teachers.GetByIdAsync(dto.TeacherId) is null)
             throw new NotFoundException(nameof(Teacher), dto.TeacherId);
 
-        var group = await _uow.Groups.GetByIdAsync(dto.GroupId);
-        if (group is null)
+        if (await _uow.Groups.GetByIdAsync(dto.GroupId) is null)
             throw new NotFoundException(nameof(Group), dto.GroupId);
 
-        var classroom = await _uow.Classrooms.GetByIdAsync(dto.ClassroomId);
-        if (classroom is null)
+        if (await _uow.Classrooms.GetByIdAsync(dto.ClassroomId) is null)
             throw new NotFoundException(nameof(Classroom), dto.ClassroomId);
 
-        var discipline = await _uow.Disciplines.GetByIdAsync(dto.DisciplineId);
-        if (discipline is null)
+        if (await _uow.Disciplines.GetByIdAsync(dto.DisciplineId) is null)
             throw new NotFoundException(nameof(Discipline), dto.DisciplineId);
     }
 
@@ -148,7 +129,7 @@ public class ScheduleService : IScheduleService
     {
         var slot = await _uow.Lessons.GetByDayAsync(dto.DayOfWeek);
 
-        var conflicts = slot.Where(l =>
+        var conflict = slot.Any(l =>
             l.LessonNumber == dto.LessonNumber &&
             l.IsOddWeek == dto.IsOddWeek &&
             (excludeId == null || l.Id != excludeId) &&
@@ -156,9 +137,8 @@ public class ScheduleService : IScheduleService
              l.GroupId == dto.GroupId ||
              l.ClassroomId == dto.ClassroomId));
 
-        if (conflicts.Any())
+        if (conflict)
             throw new ConflictException(
-                "Конфлікт розкладу: викладач, група або аудиторія вже зайняті в цей слот");
->>>>>>> e44c7f96eeda963b07c5be2db443eef582009813
+                "Конфлікт: викладач, група або аудиторія вже зайняті в цей слот.");
     }
 }
