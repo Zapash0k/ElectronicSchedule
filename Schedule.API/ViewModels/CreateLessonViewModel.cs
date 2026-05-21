@@ -1,14 +1,12 @@
 ﻿namespace Schedule.API.ViewModels;
 
-public class LessonViewModel
+public class CreateLessonViewModel
 {
-    public int Id { get; set; }
-    public string DayOfWeek { get; set; } = string.Empty;
+    public DayOfWeek DayOfWeek { get; set; }
     public int LessonNumber { get; set; }
     public bool IsOddWeek { get; set; }
-    public string DisciplineName { get; set; } = string.Empty;
-    public string TeacherFullName { get; set; } = string.Empty;
-    public string GroupName { get; set; } = string.Empty;
-    public string ClassroomNumber { get; set; } = string.Empty;
-    public string ClassroomBuilding { get; set; } = string.Empty;
+    public int DisciplineId { get; set; }
+    public int TeacherId { get; set; }
+    public int GroupId { get; set; }
+    public int ClassroomId { get; set; }
 }

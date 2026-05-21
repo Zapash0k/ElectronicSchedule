@@ -20,6 +20,10 @@ public static class BusinessLayerExtensions
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddAutoMapper(cfg => cfg.AddProfile<ScheduleMappingProfile>());
+
+
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddAutoMapper(cfg => cfg.AddProfile<ScheduleMappingProfile>());
         services.AddScoped<IScheduleService, ScheduleService>();
 
         return services;
