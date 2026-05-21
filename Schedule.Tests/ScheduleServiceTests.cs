@@ -1,4 +1,5 @@
 ﻿using AutoMapper;
+using Microsoft.Extensions.Logging;
 using Moq;
 using Schedule.BLL.DTO;
 using Schedule.BLL.Exceptions;
@@ -9,7 +10,7 @@ using Schedule.DAL.Repositories.Interfaces;
 
 namespace Schedule.Tests;
 
-public class UnitTest2
+public class ScheduleServiceTests
 {
     private readonly Mock<IUnitOfWork> _uow = new();
     private readonly Mock<ILessonRepository> _lessons = new();
@@ -20,7 +21,7 @@ public class UnitTest2
     private readonly IMapper _mapper;
     private readonly ScheduleService _svc;
 
-    public UnitTest2()
+    public ScheduleServiceTests()
     {
         _uow.Setup(u => u.Lessons).Returns(_lessons.Object);
         _uow.Setup(u => u.Teachers).Returns(_teachers.Object);
@@ -28,7 +29,9 @@ public class UnitTest2
         _uow.Setup(u => u.Classrooms).Returns(_classrooms.Object);
         _uow.Setup(u => u.Disciplines).Returns(_disciplines.Object);
 
-        _mapper = new MapperConfiguration(c => c.AddProfile<ScheduleMappingProfile>())
+        _mapper = new MapperConfiguration(
+            cfg => cfg.AddProfile<ScheduleMappingProfile>(),
+            LoggerFactory.Create(_ => { }))
             .CreateMapper();
 
         _svc = new ScheduleService(_uow.Object, _mapper);
