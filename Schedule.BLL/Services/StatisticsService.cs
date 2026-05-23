@@ -50,6 +50,17 @@ public class StatisticsService : IStatisticsService
         return BuildStatistics(lessons, disciplines);
     }
 
+    public async Task<StatisticsDTO> GetGroupLoadAsync(int groupId)
+    {
+        _ = await _uow.Groups.GetByIdAsync(groupId)
+            ?? throw new NotFoundException(nameof(Group), groupId);
+
+        var lessons = await _uow.Lessons.GetByGroupAsync(groupId);
+        var disciplines = await _uow.Disciplines.GetAllAsync();
+
+        return BuildStatistics(lessons, disciplines);
+    }
+
     public async Task<StatisticsDTO> GetByDisciplineAsync(int disciplineId)
     {
         var discipline = await _uow.Disciplines.GetByIdAsync(disciplineId)
