@@ -9,7 +9,7 @@ namespace Schedule.API.Controllers;
 
 [ApiController]
 [Route("api/stats")]
-[Authorize(Roles = "Admin,Manager")]
+[Authorize(Roles = "Administrator,ManagerStaff")]
 public class StatisticsController : ControllerBase
 {
     private readonly IStatisticsService _statisticsService;

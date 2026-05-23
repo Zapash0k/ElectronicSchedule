@@ -10,6 +10,7 @@ namespace Schedule.API.Controllers;
 
 [ApiController]
 [Route("api/schedule")]
+[Authorize]
 public class ScheduleController : ControllerBase
 {
     private readonly IScheduleService _scheduleService;
