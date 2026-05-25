@@ -44,6 +44,7 @@ var jwtSettings = Options.Create(new JwtSettings
 
 IUserService userService = new UserService(uow, mapper, jwtSettings);
 IStatisticsService statsService = new StatisticsService(uow);
+IScheduleService scheduleService = new ScheduleService(uow, mapper);
 
 string? savedToken = null;
 
@@ -65,6 +66,22 @@ while (true)
     Console.WriteLine("║  9. Statistics — By department       ║");
     Console.WriteLine("║ 10. Statistics — Teacher load        ║");
     Console.WriteLine("║ 11. Statistics — Group load          ║");
+    Console.WriteLine("║ 12.Schedule with filter              ║");
+    Console.WriteLine("║ 13.Schedule by group                 ║");
+    Console.WriteLine("║ 14.Schedule by teacher               ║");
+    Console.WriteLine("║ 15.Lesson by ID                      ║");
+    Console.WriteLine("║ 16.Add lesson                        ║");
+    Console.WriteLine("║ 17.Update lesson                     ║");
+    Console.WriteLine("║ 18.Delete lesson                     ║");
+    Console.WriteLine("║ 19.All teachers                      ║");
+    Console.WriteLine("║ 20.All groups                        ║");
+    Console.WriteLine("║ 21.All classrooms                    ║");
+    Console.WriteLine("║ 22.All disciplines                   ║");
+    Console.WriteLine("║ 23.All departments                   ║");
+    Console.WriteLine("║ 24.Add group                         ║");
+    Console.WriteLine("║ 25.Add classroom                     ║");
+    Console.WriteLine("║ 26.Add discipline                    ║");
+    Console.WriteLine("║ 27.Add department                    ║");
     Console.WriteLine("║  0. Exit                             ║");
     Console.WriteLine("╚══════════════════════════════════════╝");
     Console.Write("Choice: ");
@@ -87,6 +104,22 @@ while (true)
             case "9": await DoByDepartment(statsService); break;
             case "10": await DoTeacherLoad(statsService); break;
             case "11": await DoGroupLoad(statsService); break;
+            case "12": await DoGetSchedule(scheduleService); break;
+            case "13": await DoGetByGroup(scheduleService); break;
+            case "14": await DoGetByTeacher(scheduleService); break;
+            case "15": await DoGetLessonById(scheduleService); break;
+            case "16": await DoAddLesson(scheduleService); break;
+            case "17": await DoUpdateLesson(scheduleService); break;
+            case "18": await DoDeleteLesson(scheduleService); break;
+            case "19": await DoGetTeachers(scheduleService); break;
+            case "20": await DoGetGroups(scheduleService); break;
+            case "21": await DoGetClassrooms(scheduleService); break;
+            case "22": await DoGetDisciplines(scheduleService); break;
+            case "23": await DoGetDepartments(scheduleService); break;
+            case "24": await DoAddGroup(scheduleService); break;
+            case "25": await DoAddClassroom(scheduleService); break;
+            case "26": await DoAddDiscipline(scheduleService); break;
+            case "27": await DoAddDepartment(scheduleService); break;
             case "0": Console.WriteLine("Bye!"); return;
             default: Console.WriteLine("Unknown option."); break;
         }
@@ -223,6 +256,249 @@ static void PrintStats(StatisticsDTO s)
         foreach (var kv in s.LessonsByDiscipline)
             Console.WriteLine($"    {kv.Key}: {kv.Value}");
     }
+}
+
+
+// ─────────── Schedule methods───────────
+// ======== Show of the schedule ========
+static async Task DoGetSchedule(IScheduleService svc)
+{
+    Console.WriteLine("  Введіть фільтри (Enter — пропустити):");
+    Console.Write("  ID групи: "); var gStr = Console.ReadLine();
+    Console.Write("  ID викладача: "); var tStr = Console.ReadLine();
+    Console.Write("  ID аудиторії: "); var cStr = Console.ReadLine();
+    Console.Write("  ID дисципліни: "); var dStr = Console.ReadLine();
+    Console.Write("  ID кафедри: "); var depStr = Console.ReadLine();
+    Console.Write("  День (0=Нд,1=Пн…6=Сб, або Enter): "); var dayStr = Console.ReadLine();
+    Console.Write("  Тиждень (odd/even, або Enter): "); var wStr = Console.ReadLine();
+
+    var filter = new FilterDTO
+    {
+        GroupId = string.IsNullOrWhiteSpace(gStr) ? null : int.Parse(gStr),
+        TeacherId = string.IsNullOrWhiteSpace(tStr) ? null : int.Parse(tStr),
+        ClassroomId = string.IsNullOrWhiteSpace(cStr) ? null : int.Parse(cStr),
+        DisciplineId = string.IsNullOrWhiteSpace(dStr) ? null : int.Parse(dStr),
+        DepartmentId = string.IsNullOrWhiteSpace(depStr) ? null : int.Parse(depStr),
+        DayOfWeek = string.IsNullOrWhiteSpace(dayStr) ? null
+                        : (DayOfWeek)int.Parse(dayStr),
+        IsOddWeek = string.IsNullOrWhiteSpace(wStr) ? null
+                        : wStr.Trim().ToLower() == "odd"
+    };
+
+    var lessons = (await svc.GetScheduleAsync(filter)).ToList();
+    PrintLessonsTable(lessons);
+}
+
+static async Task DoGetByGroup(IScheduleService svc)
+{
+    Console.Write("  ID групи: "); var id = int.Parse(Console.ReadLine()!);
+    PrintLessonsTable((await svc.GetByGroupAsync(id)).ToList());
+}
+
+static async Task DoGetByTeacher(IScheduleService svc)
+{
+    Console.Write("  ID викладача: "); var id = int.Parse(Console.ReadLine()!);
+    PrintLessonsTable((await svc.GetByTeacherAsync(id)).ToList());
+}
+
+static async Task DoGetLessonById(IScheduleService svc)
+{
+    Console.Write("  ID заняття: "); var id = int.Parse(Console.ReadLine()!);
+    PrintLesson(await svc.GetByIdAsync(id));
+}
+
+// ======== Editing of Schedule ========
+static CreateLessonDTO ReadLessonInput()
+{
+    Console.WriteLine("  ─── Введіть дані заняття ───");
+    Console.Write("  День (0=Нд,1=Пн,2=Вт,3=Ср,4=Чт,5=Пт,6=Сб): ");
+    var day = (DayOfWeek)int.Parse(Console.ReadLine()!);
+
+    Console.Write("  Номер пари (1–8): ");
+    var num = int.Parse(Console.ReadLine()!);
+
+    Console.Write("  Парний тиждень? (true/false): ");
+    var isEven = bool.Parse(Console.ReadLine()!);
+
+    Console.Write("  ID дисципліни: "); var discId = int.Parse(Console.ReadLine()!);
+    Console.Write("  ID викладача: "); var teachId = int.Parse(Console.ReadLine()!);
+    Console.Write("  ID групи: "); var groupId = int.Parse(Console.ReadLine()!);
+    Console.Write("  ID аудиторії: "); var roomId = int.Parse(Console.ReadLine()!);
+
+    return new CreateLessonDTO
+    {
+        DayOfWeek = day,
+        LessonNumber = num,
+        IsOddWeek = !isEven,   // IsOddWeek=true означає непарний
+        DisciplineId = discId,
+        TeacherId = teachId,
+        GroupId = groupId,
+        ClassroomId = roomId
+    };
+}
+
+static async Task DoAddLesson(IScheduleService svc)
+{
+    var dto = ReadLessonInput();
+    var created = await svc.AddLessonAsync(dto);
+    Console.ForegroundColor = ConsoleColor.Green;
+    Console.WriteLine($"  Заняття створено (ID: {created.Id})");
+    Console.ResetColor();
+    PrintLesson(created);
+}
+
+static async Task DoUpdateLesson(IScheduleService svc)
+{
+    Console.Write("  ID заняття для оновлення: ");
+    var id = int.Parse(Console.ReadLine()!);
+    var dto = ReadLessonInput();
+    var updated = await svc.UpdateLessonAsync(id, dto);
+    Console.ForegroundColor = ConsoleColor.Green;
+    Console.WriteLine("  Заняття оновлено:");
+    Console.ResetColor();
+    PrintLesson(updated);
+}
+
+static async Task DoDeleteLesson(IScheduleService svc)
+{
+    Console.Write("  ID заняття для видалення: ");
+    var id = int.Parse(Console.ReadLine()!);
+    await svc.DeleteLessonAsync(id);
+    Console.ForegroundColor = ConsoleColor.Green;
+    Console.WriteLine("  Заняття видалено.");
+    Console.ResetColor();
+}
+
+// ======== Getting of schedules ========
+static async Task DoGetTeachers(IScheduleService svc)
+{
+    var list = (await svc.GetAllTeachersAsync()).ToList();
+    if (list.Count == 0) { Console.WriteLine("  Викладачів не знайдено."); return; }
+    Console.WriteLine($"  {"ID",-4} {"Прізвище",-15} {"Ім'я",-12} {"Email",-30} {"Кафедра",-20}");
+    Console.WriteLine(new string('─', 85));
+    foreach (var t in list)
+        Console.WriteLine($"  {t.Id,-4} {t.LastName,-15} {t.FirstName,-12} {t.Email,-30} {t.DepartmentName}");
+    Console.WriteLine($"\n  Всього: {list.Count}");
+}
+
+static async Task DoGetGroups(IScheduleService svc)
+{
+    var list = (await svc.GetAllGroupsAsync()).ToList();
+    if (list.Count == 0) { Console.WriteLine("  Груп не знайдено."); return; }
+    Console.WriteLine($"  {"ID",-4} {"Назва",-15} {"Кафедра",-25}");
+    Console.WriteLine(new string('─', 48));
+    foreach (var g in list)
+        Console.WriteLine($"  {g.Id,-4} {g.Name,-15} {g.DepartmentName}");
+    Console.WriteLine($"\n  Всього: {list.Count}");
+}
+
+static async Task DoGetClassrooms(IScheduleService svc)
+{
+    var list = (await svc.GetAllClassroomsAsync()).ToList();
+    if (list.Count == 0) { Console.WriteLine("  Аудиторій не знайдено."); return; }
+    Console.WriteLine($"  {"ID",-4} {"Номер",-10} {"Корпус",-20} {"Місць",-6}");
+    Console.WriteLine(new string('─', 44));
+    foreach (var c in list)
+        Console.WriteLine($"  {c.Id,-4} {c.Number,-10} {c.Building,-20} {c.Capacity}");
+    Console.WriteLine($"\n  Всього: {list.Count}");
+}
+
+static async Task DoGetDisciplines(IScheduleService svc)
+{
+    var list = (await svc.GetAllDisciplinesAsync()).ToList();
+    if (list.Count == 0) { Console.WriteLine("  Дисциплін не знайдено."); return; }
+    foreach (var d in list)
+        Console.WriteLine($"  [{d.Id}] {d.Name}");
+}
+
+static async Task DoGetDepartments(IScheduleService svc)
+{
+    var list = (await svc.GetAllDepartmentsAsync()).ToList();
+    if (list.Count == 0) { Console.WriteLine("  Кафедр не знайдено."); return; }
+    foreach (var d in list)
+        Console.WriteLine($"  [{d.Id}] {d.Name}");
+}
+
+// ======== adding things to the schedules ========
+static async Task DoAddGroup(IScheduleService svc)
+{
+    Console.Write("  Назва групи: "); var name = Console.ReadLine()!;
+    Console.Write("  ID кафедри: "); var depId = int.Parse(Console.ReadLine()!);
+    var g = await svc.AddGroupAsync(new CreateGroupDTO { Name = name, DepartmentId = depId });
+    Console.WriteLine($"  Групу створено: [{g.Id}] {g.Name} ({g.DepartmentName})");
+}
+
+static async Task DoAddClassroom(IScheduleService svc)
+{
+    Console.Write("  Номер аудиторії: "); var num = Console.ReadLine()!;
+    Console.Write("  Корпус: "); var bld = Console.ReadLine()!;
+    Console.Write("  Місткість: "); var cap = int.Parse(Console.ReadLine()!);
+    var c = await svc.AddClassroomAsync(
+        new CreateClassroomDTO { Number = num, Building = bld, Capacity = cap });
+    Console.WriteLine($"  Аудиторію створено: [{c.Id}] {c.Number}, {c.Building} ({c.Capacity} місць)");
+}
+
+static async Task DoAddDiscipline(IScheduleService svc)
+{
+    Console.Write("  Назва дисципліни: "); var name = Console.ReadLine()!;
+    var d = await svc.AddDisciplineAsync(new CreateDisciplineDTO { Name = name });
+    Console.WriteLine($"  Дисципліну створено: [{d.Id}] {d.Name}");
+}
+
+static async Task DoAddDepartment(IScheduleService svc)
+{
+    Console.Write("  Назва кафедри: "); var name = Console.ReadLine()!;
+    var d = await svc.AddDepartmentAsync(new CreateDepartmentDTO { Name = name });
+    Console.WriteLine($"  Кафедру створено: [{d.Id}] {d.Name}");
+}
+
+// ======== Print of schedules ========
+static string FormatDay(DayOfWeek d)
+{
+    string[] names = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+    return names[(int)d];
+}
+
+static void PrintLesson(LessonDTO l)
+{
+    var week = l.IsOddWeek ? "непарний" : "парний";
+    Console.WriteLine($"  ┌─ Заняття #{l.Id} ─────────────────────");
+    Console.WriteLine($"  │  День: {FormatDay(l.DayOfWeek),-4}  Пара: {l.LessonNumber}  Тиждень: {week}");
+    Console.WriteLine($"  │  Дисципліна : {l.DisciplineName}");
+    Console.WriteLine($"  │  Викладач   : {l.TeacherFullName}");
+    Console.WriteLine($"  │  Група      : {l.GroupName}");
+    Console.WriteLine($"  │  Аудиторія  : {l.ClassroomNumber}, {l.ClassroomBuilding}");
+    Console.WriteLine($"  └───────────────────────────────────");
+}
+
+static void PrintLessonsTable(List<LessonDTO> lessons)
+{
+    if (lessons.Count == 0)
+    {
+        Console.WriteLine("  Занять не знайдено.");
+        return;
+    }
+
+    var grouped = lessons
+        .GroupBy(l => l.DayOfWeek)
+        .OrderBy(g => g.Key);
+
+    foreach (var day in grouped)
+    {
+        Console.ForegroundColor = ConsoleColor.Cyan;
+        Console.WriteLine($"\n  ══ {FormatDay(day.Key)} ══");
+        Console.ResetColor();
+        Console.WriteLine($"  {"ID",-4} {"П",-3} {"Тиждень",-10} {"Дисципліна",-22} {"Викладач",-20} {"Гр.",-7} {"Ауд."}");
+        Console.WriteLine(new string('─', 85));
+        foreach (var l in day.OrderBy(x => x.IsOddWeek ? 0 : 1).ThenBy(x => x.LessonNumber))
+        {
+            var week = l.IsOddWeek ? "непарний" : "парний  ";
+            Console.WriteLine(
+                $"  {l.Id,-4} {l.LessonNumber,-3} {week,-10} {l.DisciplineName,-22} " +
+                $"{l.TeacherFullName,-20} {l.GroupName,-7} {l.ClassroomNumber}/{l.ClassroomBuilding}");
+        }
+    }
+    Console.WriteLine($"\n  Всього: {lessons.Count}");
 }
 
 // ─────────── Seed demo data ───────────
