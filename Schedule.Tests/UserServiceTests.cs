@@ -6,15 +6,15 @@ using Schedule.BLL.DTO;
 using Schedule.BLL.Exceptions;
 using Schedule.BLL.Mapping;
 using Schedule.BLL.Services;
-using Schedule.DAL.Entities;
 using Schedule.DAL.Repositories.Interfaces;
+using Dal = Schedule.DAL.Entities;
 
 namespace Schedule.Tests;
 
 public class UserServiceTests
 {
     private readonly Mock<IUnitOfWork> _uow = new();
-    private readonly Mock<IRepository<User>> _users = new();
+    private readonly Mock<IRepository<Dal.User>> _users = new();
     private readonly IMapper _mapper;
     private readonly UserService _svc;
 
@@ -89,7 +89,7 @@ public class UserServiceTests
         Assert.Equal(dto.Email, result.Email);
         Assert.Equal(dto.Username, result.Username);
         Assert.Equal(dto.Role, result.Role);
-        _users.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Once);
+        _users.Verify(r => r.AddAsync(It.IsAny<Dal.User>()), Times.Once);
         _uow.Verify(u => u.SaveAsync(), Times.Once);
     }
 
@@ -132,7 +132,7 @@ public class UserServiceTests
     [Fact]
     public async Task GetById_NotFound_ReturnsNull()
     {
-        _users.Setup(r => r.GetByIdAsync(99)).ReturnsAsync((User?)null);
+        _users.Setup(r => r.GetByIdAsync(99)).ReturnsAsync((Dal.User?)null);
 
         var result = await _svc.GetByIdAsync(99);
 
@@ -168,7 +168,7 @@ public class UserServiceTests
     [Fact]
     public async Task Delete_NotFound_ThrowsNotFound()
     {
-        _users.Setup(r => r.GetByIdAsync(5)).ReturnsAsync((User?)null);
+        _users.Setup(r => r.GetByIdAsync(5)).ReturnsAsync((Dal.User?)null);
 
         await Assert.ThrowsAsync<NotFoundException>(() => _svc.DeleteAsync(5));
     }
@@ -191,10 +191,10 @@ public class UserServiceTests
     [Fact]
     public async Task ChangeRole_NotFound_ThrowsNotFound()
     {
-        _users.Setup(r => r.GetByIdAsync(5)).ReturnsAsync((User?)null);
+        _users.Setup(r => r.GetByIdAsync(5)).ReturnsAsync((Dal.User?)null);
 
         await Assert.ThrowsAsync<NotFoundException>(
-            () => _svc.ChangeRoleAsync(5, UserRole.Administrator));
+            () => _svc.ChangeRoleAsync(5, UserRole.Administrator)); // BLL.UserRole
     }
 
     [Fact]
@@ -204,7 +204,7 @@ public class UserServiceTests
         _users.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(user);
         _uow.Setup(u => u.SaveAsync()).ReturnsAsync(1);
 
-        var result = await _svc.ChangeRoleAsync(1, UserRole.Administrator);
+        var result = await _svc.ChangeRoleAsync(1, UserRole.Administrator); // BLL.UserRole
 
         Assert.Equal(UserRole.Administrator, result.Role);
         _users.Verify(r => r.Update(user), Times.Once);
@@ -252,7 +252,7 @@ public class UserServiceTests
         var hash = BCrypt.Net.BCrypt.HashPassword("password");
         var user = FakeUser(1, "test@x.com", hash);
         user.Username = "testuser";
-        user.Role = UserRole.Editor;
+        user.Role = (Dal.UserRole)UserRole.Editor;
 
         var token = LoginAndGetToken(user);
 
@@ -262,7 +262,7 @@ public class UserServiceTests
         Assert.Equal(1, result.Id);
         Assert.Equal("test@x.com", result.Email);
         Assert.Equal("testuser", result.Username);
-        Assert.Equal(UserRole.Editor, result.Role);
+        Assert.Equal(UserRole.Editor, result.Role); // BLL.UserRole
     }
 
     [Fact]
@@ -300,15 +300,15 @@ public class UserServiceTests
 
     // --- Helpers ---
 
-    private static User FakeUser(int id, string email = "user@test.com", string? hash = null)
+    private static Dal.User FakeUser(int id, string email = "user@test.com", string? hash = null)
     {
-        return new User
+        return new Dal.User
         {
             Id = id,
             Username = "user" + id,
             Email = email,
             PasswordHash = hash ?? BCrypt.Net.BCrypt.HashPassword("password"),
-            Role = UserRole.Student
+            Role = (Dal.UserRole)UserRole.Student
         };
     }
 
@@ -326,13 +326,13 @@ public class UserServiceTests
         };
     }
 
-    private void SetupUsersInDb(params User[] users)
+    private void SetupUsersInDb(params Dal.User[] users)
     {
         _users.Setup(r => r.GetAllAsync())
             .ReturnsAsync(users.ToList());
     }
 
-    private string LoginAndGetToken(User user)
+    private string LoginAndGetToken(Dal.User user)
     {
         SetupUsersInDb(user);
         return _svc.LoginAsync(new LoginDTO { Email = user.Email, Password = "password" })

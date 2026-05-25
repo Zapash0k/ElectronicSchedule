@@ -1,4 +1,4 @@
-﻿using Schedule.DAL.Entities;
+﻿using Schedule.BLL.DTO;
 
 namespace Schedule.API.ViewModels;
 

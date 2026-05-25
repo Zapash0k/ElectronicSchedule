@@ -1,6 +1,4 @@
-﻿using Schedule.DAL.Entities;
-
-namespace Schedule.BLL.DTO;
+﻿namespace Schedule.BLL.DTO;
 
 public class RegisterDTO
 {

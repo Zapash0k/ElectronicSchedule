@@ -6,18 +6,27 @@ using Schedule.BLL.Mapping;
 using Schedule.BLL.Services;
 using Schedule.BLL.Services.Interfaces;
 using Schedule.DAL.Context;
-using Schedule.DAL.Entities;
 using Microsoft.Extensions.Logging;
 using Schedule.DAL.Repositories;
 using Schedule.DAL.Repositories.Interfaces;
+using Dal = Schedule.DAL.Entities;
 
-// ── InMemory DB ──
-var dbOptions = new DbContextOptionsBuilder<ScheduleContext>()
-    .UseInMemoryDatabase("ScheduleConsoleDemo")
-    .Options;
+// ── Database ──
+// --db  → SQLite файлова БД (дані зберігаються між запусками)
+// без прапорця → InMemory з тестовими даними
+var usePersistent = args.Contains("--db");
 
-using var context = new ScheduleContext(dbOptions);
-SeedData(context);
+var dbOptions = new DbContextOptionsBuilder<ScheduleContext>();
+if (usePersistent)
+    dbOptions.UseSqlite("Data Source=schedule.db");
+else
+    dbOptions.UseInMemoryDatabase("ScheduleConsoleDemo");
+
+using var context = new ScheduleContext(dbOptions.Options);
+if (usePersistent)
+    context.Database.EnsureCreated();
+else
+    SeedData(context);
 
 // ── Services ──
 IUnitOfWork uow = new UnitOfWork(context);
@@ -220,34 +229,34 @@ static void PrintStats(StatisticsDTO s)
 
 static void SeedData(ScheduleContext ctx)
 {
-    var dept1 = new Department { Id = 1, Name = "Комп'ютерних наук" };
-    var dept2 = new Department { Id = 2, Name = "Математики" };
+    var dept1 = new Dal.Department { Id = 1, Name = "Комп'ютерних наук" };
+    var dept2 = new Dal.Department { Id = 2, Name = "Математики" };
     ctx.Departments.AddRange(dept1, dept2);
 
-    var teacher1 = new Teacher { Id = 1, FirstName = "Іван", LastName = "Петренко", Patronymic = "Олексійович", Email = "petrenkoio@univ.ua", DepartmentId = 1 };
-    var teacher2 = new Teacher { Id = 2, FirstName = "Марія", LastName = "Шевченко", Patronymic = "Василівна", Email = "shevchenko@univ.ua", DepartmentId = 2 };
+    var teacher1 = new Dal.Teacher { Id = 1, FirstName = "Іван", LastName = "Петренко", Patronymic = "Олексійович", Email = "petrenkoio@univ.ua", DepartmentId = 1 };
+    var teacher2 = new Dal.Teacher { Id = 2, FirstName = "Марія", LastName = "Шевченко", Patronymic = "Василівна", Email = "shevchenko@univ.ua", DepartmentId = 2 };
     ctx.Teachers.AddRange(teacher1, teacher2);
 
-    var group1 = new Group { Id = 1, Name = "КН-21", DepartmentId = 1 };
-    var group2 = new Group { Id = 2, Name = "МТ-11", DepartmentId = 2 };
+    var group1 = new Dal.Group { Id = 1, Name = "КН-21", DepartmentId = 1 };
+    var group2 = new Dal.Group { Id = 2, Name = "МТ-11", DepartmentId = 2 };
     ctx.Groups.AddRange(group1, group2);
 
-    var disc1 = new Discipline { Id = 1, Name = "Програмування" };
-    var disc2 = new Discipline { Id = 2, Name = "Лінійна алгебра" };
-    var disc3 = new Discipline { Id = 3, Name = "Бази даних" };
+    var disc1 = new Dal.Discipline { Id = 1, Name = "Програмування" };
+    var disc2 = new Dal.Discipline { Id = 2, Name = "Лінійна алгебра" };
+    var disc3 = new Dal.Discipline { Id = 3, Name = "Бази даних" };
     ctx.Disciplines.AddRange(disc1, disc2, disc3);
 
-    var room1 = new Classroom { Id = 1, Number = "301", Building = "Корпус А", Capacity = 30 };
-    var room2 = new Classroom { Id = 2, Number = "105", Building = "Корпус Б", Capacity = 50 };
+    var room1 = new Dal.Classroom { Id = 1, Number = "301", Building = "Корпус А", Capacity = 30 };
+    var room2 = new Dal.Classroom { Id = 2, Number = "105", Building = "Корпус Б", Capacity = 50 };
     ctx.Classrooms.AddRange(room1, room2);
 
     ctx.Lessons.AddRange(
-        new Lesson { Id = 1, DayOfWeek = DayOfWeek.Monday,    LessonNumber = 1, IsOddWeek = true,  DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
-        new Lesson { Id = 2, DayOfWeek = DayOfWeek.Monday,    LessonNumber = 2, IsOddWeek = true,  DisciplineId = 3, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
-        new Lesson { Id = 3, DayOfWeek = DayOfWeek.Tuesday,   LessonNumber = 1, IsOddWeek = false, DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 2 },
-        new Lesson { Id = 4, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 1, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
-        new Lesson { Id = 5, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 2, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
-        new Lesson { Id = 6, DayOfWeek = DayOfWeek.Thursday,  LessonNumber = 1, IsOddWeek = false, DisciplineId = 2, TeacherId = 2, GroupId = 1, ClassroomId = 1 }
+        new Dal.Lesson { Id = 1, DayOfWeek = DayOfWeek.Monday,    LessonNumber = 1, IsOddWeek = true,  DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
+        new Dal.Lesson { Id = 2, DayOfWeek = DayOfWeek.Monday,    LessonNumber = 2, IsOddWeek = true,  DisciplineId = 3, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
+        new Dal.Lesson { Id = 3, DayOfWeek = DayOfWeek.Tuesday,   LessonNumber = 1, IsOddWeek = false, DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 2 },
+        new Dal.Lesson { Id = 4, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 1, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
+        new Dal.Lesson { Id = 5, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 2, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
+        new Dal.Lesson { Id = 6, DayOfWeek = DayOfWeek.Thursday,  LessonNumber = 1, IsOddWeek = false, DisciplineId = 2, TeacherId = 2, GroupId = 1, ClassroomId = 1 }
     );
 
     ctx.SaveChanges();
