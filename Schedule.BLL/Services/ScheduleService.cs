@@ -31,6 +31,9 @@ public class ScheduleService : IScheduleService
             lessons = lessons.Where(l => l.ClassroomId == filter.ClassroomId);
         if (filter.DisciplineId.HasValue)
             lessons = lessons.Where(l => l.DisciplineId == filter.DisciplineId);
+        if (filter.DepartmentId.HasValue)
+            lessons = lessons.Where(l => l.Group.DepartmentId == filter.DepartmentId
+                                      || l.Teacher.DepartmentId == filter.DepartmentId);
         if (filter.DayOfWeek.HasValue)
             lessons = lessons.Where(l => l.DayOfWeek == filter.DayOfWeek);
         if (filter.IsOddWeek.HasValue)
@@ -103,6 +106,65 @@ public class ScheduleService : IScheduleService
     {
         var teachers = await _uow.Teachers.GetAllAsync();
         return _mapper.Map<IEnumerable<TeacherDTO>>(teachers);
+    }
+
+    public async Task<IEnumerable<GroupDTO>> GetAllGroupsAsync()
+    {
+        var groups = await _uow.Groups.GetAllAsync();
+        return _mapper.Map<IEnumerable<GroupDTO>>(groups);
+    }
+
+    public async Task<GroupDTO> AddGroupAsync(CreateGroupDTO dto)
+    {
+        if (await _uow.Departments.GetByIdAsync(dto.DepartmentId) is null)
+            throw new NotFoundException(nameof(Department), dto.DepartmentId);
+
+        var group = _mapper.Map<Group>(dto);
+        await _uow.Groups.AddAsync(group);
+        await _uow.SaveAsync();
+        return _mapper.Map<GroupDTO>(group);
+    }
+
+    public async Task<IEnumerable<ClassroomDTO>> GetAllClassroomsAsync()
+    {
+        var classrooms = await _uow.Classrooms.GetAllAsync();
+        return _mapper.Map<IEnumerable<ClassroomDTO>>(classrooms);
+    }
+
+    public async Task<ClassroomDTO> AddClassroomAsync(CreateClassroomDTO dto)
+    {
+        var classroom = _mapper.Map<Classroom>(dto);
+        await _uow.Classrooms.AddAsync(classroom);
+        await _uow.SaveAsync();
+        return _mapper.Map<ClassroomDTO>(classroom);
+    }
+
+    public async Task<IEnumerable<DisciplineDTO>> GetAllDisciplinesAsync()
+    {
+        var disciplines = await _uow.Disciplines.GetAllAsync();
+        return _mapper.Map<IEnumerable<DisciplineDTO>>(disciplines);
+    }
+
+    public async Task<DisciplineDTO> AddDisciplineAsync(CreateDisciplineDTO dto)
+    {
+        var discipline = _mapper.Map<Discipline>(dto);
+        await _uow.Disciplines.AddAsync(discipline);
+        await _uow.SaveAsync();
+        return _mapper.Map<DisciplineDTO>(discipline);
+    }
+
+    public async Task<IEnumerable<DepartmentDTO>> GetAllDepartmentsAsync()
+    {
+        var departments = await _uow.Departments.GetAllAsync();
+        return _mapper.Map<IEnumerable<DepartmentDTO>>(departments);
+    }
+
+    public async Task<DepartmentDTO> AddDepartmentAsync(CreateDepartmentDTO dto)
+    {
+        var department = _mapper.Map<Department>(dto);
+        await _uow.Departments.AddAsync(department);
+        await _uow.SaveAsync();
+        return _mapper.Map<DepartmentDTO>(department);
     }
 
     // Перевіряємо що Teacher/Group/Classroom/Discipline існують в БД

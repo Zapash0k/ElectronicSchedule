@@ -2,14 +2,13 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Schedule.API.ViewModels;
-using Schedule.BLL.Exceptions;
 using Schedule.BLL.Services.Interfaces;
 
 namespace Schedule.API.Controllers;
 
 [ApiController]
 [Route("api/stats")]
-[Authorize(Roles = "Administrator,ManagerStaff")]
+[Authorize(Roles = "Administrator,ManagementStaff")]
 public class StatisticsController : ControllerBase
 {
     private readonly IStatisticsService _statisticsService;
@@ -31,23 +30,29 @@ public class StatisticsController : ControllerBase
     [HttpGet("department/{id}")]
     public async Task<IActionResult> GetByDepartment(int id)
     {
-        try
-        {
-            var stats = await _statisticsService.GetByDepartmentAsync(id);
-            return Ok(_mapper.Map<StatisticsViewModel>(stats));
-        }
-        catch (NotFoundException ex) { return NotFound(ex.Message); }
+        var stats = await _statisticsService.GetByDepartmentAsync(id);
+        return Ok(_mapper.Map<StatisticsViewModel>(stats));
     }
 
     [HttpGet("teacher/{id}")]
     public async Task<IActionResult> GetTeacherLoad(int id)
     {
-        try
-        {
-            var stats = await _statisticsService.GetTeacherLoadAsync(id);
-            return Ok(_mapper.Map<StatisticsViewModel>(stats));
-        }
-        catch (NotFoundException ex) { return NotFound(ex.Message); }
+        var stats = await _statisticsService.GetTeacherLoadAsync(id);
+        return Ok(_mapper.Map<StatisticsViewModel>(stats));
+    }
+
+    [HttpGet("group/{id}")]
+    public async Task<IActionResult> GetGroupLoad(int id)
+    {
+        var stats = await _statisticsService.GetGroupLoadAsync(id);
+        return Ok(_mapper.Map<StatisticsViewModel>(stats));
+    }
+
+    [HttpGet("discipline/{id}")]
+    public async Task<IActionResult> GetByDiscipline(int id)
+    {
+        var stats = await _statisticsService.GetByDisciplineAsync(id);
+        return Ok(_mapper.Map<StatisticsViewModel>(stats));
     }
 
     [HttpGet("busiest-day")]

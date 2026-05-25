@@ -1,6 +1,7 @@
 ﻿using AutoMapper;
 using Schedule.BLL.DTO;
 using Schedule.DAL.Entities;
+using DalUserRole = Schedule.DAL.Entities.UserRole;
 
 namespace Schedule.BLL.Mapping;
 
@@ -8,6 +9,10 @@ public class ScheduleMappingProfile : Profile
 {
     public ScheduleMappingProfile()
     {
+        // UserRole enum bridge (DAL ↔ BLL)
+        CreateMap<DalUserRole, DTO.UserRole>();
+        CreateMap<DTO.UserRole, DalUserRole>();
+
         // Lesson => LessonDTO
         CreateMap<Lesson, LessonDTO>()
             .ForMember(dto => dto.DisciplineName,
@@ -28,14 +33,29 @@ public class ScheduleMappingProfile : Profile
         // Teacher => TeacherDTO
         CreateMap<Teacher, TeacherDTO>()
             .ForMember(dto => dto.DepartmentName,
-                opt => opt.MapFrom(t => t.Department.Name));
+                opt => opt.MapFrom(t => t.Department != null ? t.Department.Name : string.Empty));
 
         // User => UserDTO
         CreateMap<User, UserDTO>();
 
-        //Group => GroupDTO
+        // Group => GroupDTO
         CreateMap<Group, GroupDTO>()
             .ForMember(dto => dto.DepartmentName,
-                opt => opt.MapFrom(g => g.Department.Name));
+                opt => opt.MapFrom(g => g.Department != null ? g.Department.Name : string.Empty));
+
+        // CreateGroupDTO => Group
+        CreateMap<CreateGroupDTO, Group>();
+
+        // Classroom => ClassroomDTO
+        CreateMap<Classroom, ClassroomDTO>();
+        CreateMap<CreateClassroomDTO, Classroom>();
+
+        // Discipline => DisciplineDTO
+        CreateMap<Discipline, DisciplineDTO>();
+        CreateMap<CreateDisciplineDTO, Discipline>();
+
+        // Department => DepartmentDTO
+        CreateMap<Department, DepartmentDTO>();
+        CreateMap<CreateDepartmentDTO, Department>();
     }
 }

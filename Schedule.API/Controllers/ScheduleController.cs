@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Schedule.API.ViewModels;
 using Schedule.BLL.DTO;
-using Schedule.BLL.Exceptions;
 using Schedule.BLL.Services.Interfaces;
 
 namespace Schedule.API.Controllers;
@@ -33,12 +32,8 @@ public class ScheduleController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id)
     {
-        try
-        {
-            var lesson = await _scheduleService.GetByIdAsync(id);
-            return Ok(_mapper.Map<LessonViewModel>(lesson));
-        }
-        catch (NotFoundException ex) { return NotFound(ex.Message); }
+        var lesson = await _scheduleService.GetByIdAsync(id);
+        return Ok(_mapper.Map<LessonViewModel>(lesson));
     }
 
     [HttpGet("teacher/{id}")]
@@ -56,45 +51,102 @@ public class ScheduleController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "Admin,Editor")]
+    [Authorize(Roles = "Administrator,Editor")]
     public async Task<IActionResult> AddLesson([FromBody] CreateLessonViewModel vm)
     {
-        try
-        {
-            var dto = _mapper.Map<CreateLessonDTO>(vm);
-            var created = await _scheduleService.AddLessonAsync(dto);
-            return CreatedAtAction(nameof(GetById), new { id = created.Id },
-                _mapper.Map<LessonViewModel>(created));
-        }
-        catch (ValidationException ex) { return BadRequest(ex.Message); }
-        catch (NotFoundException ex) { return NotFound(ex.Message); }
-        catch (ConflictException ex) { return Conflict(ex.Message); }
+        var dto = _mapper.Map<CreateLessonDTO>(vm);
+        var created = await _scheduleService.AddLessonAsync(dto);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id },
+            _mapper.Map<LessonViewModel>(created));
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "Admin,Editor")]
+    [Authorize(Roles = "Administrator,Editor")]
     public async Task<IActionResult> UpdateLesson(int id, [FromBody] CreateLessonViewModel vm)
     {
-        try
-        {
-            var dto = _mapper.Map<CreateLessonDTO>(vm);
-            var updated = await _scheduleService.UpdateLessonAsync(id, dto);
-            return Ok(_mapper.Map<LessonViewModel>(updated));
-        }
-        catch (ValidationException ex) { return BadRequest(ex.Message); }
-        catch (NotFoundException ex) { return NotFound(ex.Message); }
-        catch (ConflictException ex) { return Conflict(ex.Message); }
+        var dto = _mapper.Map<CreateLessonDTO>(vm);
+        var updated = await _scheduleService.UpdateLessonAsync(id, dto);
+        return Ok(_mapper.Map<LessonViewModel>(updated));
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "Admin,Editor")]
+    [Authorize(Roles = "Administrator,Editor")]
     public async Task<IActionResult> DeleteLesson(int id)
     {
-        try
-        {
-            await _scheduleService.DeleteLessonAsync(id);
-            return NoContent();
-        }
-        catch (NotFoundException ex) { return NotFound(ex.Message); }
+        await _scheduleService.DeleteLessonAsync(id);
+        return NoContent();
+    }
+
+    // ─── Reference data ───────────────────────────────────────────────────────
+
+    [HttpGet("teachers")]
+    public async Task<IActionResult> GetTeachers()
+    {
+        var teachers = await _scheduleService.GetAllTeachersAsync();
+        return Ok(_mapper.Map<IEnumerable<TeacherViewModel>>(teachers));
+    }
+
+    [HttpGet("groups")]
+    public async Task<IActionResult> GetGroups()
+    {
+        var groups = await _scheduleService.GetAllGroupsAsync();
+        return Ok(_mapper.Map<IEnumerable<GroupViewModel>>(groups));
+    }
+
+    [HttpPost("groups")]
+    [Authorize(Roles = "Administrator,Editor")]
+    public async Task<IActionResult> AddGroup([FromBody] CreateGroupViewModel vm)
+    {
+        var dto = _mapper.Map<CreateGroupDTO>(vm);
+        var created = await _scheduleService.AddGroupAsync(dto);
+        return Ok(_mapper.Map<GroupViewModel>(created));
+    }
+
+    [HttpGet("classrooms")]
+    public async Task<IActionResult> GetClassrooms()
+    {
+        var classrooms = await _scheduleService.GetAllClassroomsAsync();
+        return Ok(_mapper.Map<IEnumerable<ClassroomViewModel>>(classrooms));
+    }
+
+    [HttpPost("classrooms")]
+    [Authorize(Roles = "Administrator,Editor")]
+    public async Task<IActionResult> AddClassroom([FromBody] CreateClassroomViewModel vm)
+    {
+        var dto = _mapper.Map<CreateClassroomDTO>(vm);
+        var created = await _scheduleService.AddClassroomAsync(dto);
+        return Ok(_mapper.Map<ClassroomViewModel>(created));
+    }
+
+    [HttpGet("disciplines")]
+    public async Task<IActionResult> GetDisciplines()
+    {
+        var disciplines = await _scheduleService.GetAllDisciplinesAsync();
+        return Ok(_mapper.Map<IEnumerable<DisciplineViewModel>>(disciplines));
+    }
+
+    [HttpPost("disciplines")]
+    [Authorize(Roles = "Administrator,Editor")]
+    public async Task<IActionResult> AddDiscipline([FromBody] CreateDisciplineViewModel vm)
+    {
+        var dto = _mapper.Map<CreateDisciplineDTO>(vm);
+        var created = await _scheduleService.AddDisciplineAsync(dto);
+        return Ok(_mapper.Map<DisciplineViewModel>(created));
+    }
+
+    [HttpGet("departments")]
+    public async Task<IActionResult> GetDepartments()
+    {
+        var departments = await _scheduleService.GetAllDepartmentsAsync();
+        return Ok(_mapper.Map<IEnumerable<DepartmentViewModel>>(departments));
+    }
+
+    [HttpPost("departments")]
+    [Authorize(Roles = "Administrator,Editor")]
+    public async Task<IActionResult> AddDepartment([FromBody] CreateDepartmentViewModel vm)
+    {
+        var dto = _mapper.Map<CreateDepartmentDTO>(vm);
+        var created = await _scheduleService.AddDepartmentAsync(dto);
+        return Ok(_mapper.Map<DepartmentViewModel>(created));
     }
 }

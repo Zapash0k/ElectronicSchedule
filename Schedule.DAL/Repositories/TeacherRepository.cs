@@ -9,6 +9,14 @@ public class TeacherRepository : GenericRepository<Teacher>, ITeacherRepository
 {
     public TeacherRepository(ScheduleContext context) : base(context) { }
 
+    public override async Task<IEnumerable<Teacher>> GetAllAsync()
+    {
+        return await _dbSet
+            .AsNoTracking()
+            .Include(t => t.Department)
+            .ToListAsync();
+    }
+
     public async Task<IEnumerable<Teacher>> GetByDepartmentAsync(int departmentId)
     {
         return await _dbSet

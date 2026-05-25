@@ -3,6 +3,7 @@ using Microsoft.IdentityModel.Tokens;
 using Schedule.API.Infrastructure;
 using Schedule.API.Mapping;
 using Schedule.BLL.Extensions;
+using Schedule.BLL.Services;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,19 +12,24 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// BLL (включає DAL, UoW, AutoMapper BLL-профіль, сервіси)
+// BLL (DAL, UoW, AutoMapper BLL-mappings, services)
 builder.Services.AddBusinessLayer(
     builder.Configuration.GetConnectionString("ScheduleDb")!
 );
 
-// AutoMapper — PL профіль окремо від BLL профілю
+// JwtSettings binding вЂ” needed by UserService via IOptions<JwtSettings>
+builder.Services.Configure<JwtSettings>(
+    builder.Configuration.GetSection("JwtSettings"));
+
+// AutoMapper for PL ViewModels в†” BLL DTOs
 builder.Services.AddAutoMapper(cfg => cfg.AddProfile<ApiMappingProfile>());
 
-// JwtHelper як singleton — не залежить від запиту
-builder.Services.AddSingleton<JwtHelper>();
+// JWT authentication
+var jwtSection = builder.Configuration.GetSection("JwtSettings");
+var jwtSecret = jwtSection["Secret"]!;
+var jwtIssuer = jwtSection["Issuer"]!;
+var jwtAudience = jwtSection["Audience"]!;
 
-// JWT автентифікація
-var jwtSecret = builder.Configuration["JwtSettings:Secret"]!;
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -32,8 +38,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(jwtSecret)),
-            ValidateIssuer = false,
-            ValidateAudience = false,
+            ValidateIssuer = true,
+            ValidIssuer = jwtIssuer,
+            ValidateAudience = true,
+            ValidAudience = jwtAudience,
             ClockSkew = TimeSpan.Zero
         };
     });

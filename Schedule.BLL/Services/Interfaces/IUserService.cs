@@ -1,5 +1,4 @@
 using Schedule.BLL.DTO;
-using Schedule.DAL.Entities;
 
 namespace Schedule.BLL.Services.Interfaces;
 

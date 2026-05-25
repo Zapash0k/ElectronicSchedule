@@ -7,8 +7,8 @@ using Microsoft.IdentityModel.Tokens;
 using Schedule.BLL.DTO;
 using Schedule.BLL.Exceptions;
 using Schedule.BLL.Services.Interfaces;
-using Schedule.DAL.Entities;
 using Schedule.DAL.Repositories.Interfaces;
+using Dal = Schedule.DAL.Entities;
 
 namespace Schedule.BLL.Services;
 
@@ -38,12 +38,12 @@ public class UserService : IUserService
         if (existing != null)
             throw new ConflictException($"Користувач з email '{dto.Email}' вже існує.");
 
-        var user = new User
+        var user = new Dal.User
         {
             Username = dto.Username,
             Email = dto.Email,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
-            Role = dto.Role
+            Role = (Dal.UserRole)dto.Role
         };
 
         await _uow.Users.AddAsync(user);
@@ -78,7 +78,7 @@ public class UserService : IUserService
     public async Task DeleteAsync(int id)
     {
         var user = await _uow.Users.GetByIdAsync(id)
-            ?? throw new NotFoundException(nameof(User), id);
+            ?? throw new NotFoundException(nameof(Dal.User), id);
 
         _uow.Users.Delete(user);
         await _uow.SaveAsync();
@@ -87,9 +87,9 @@ public class UserService : IUserService
     public async Task<UserDTO> ChangeRoleAsync(int id, UserRole role)
     {
         var user = await _uow.Users.GetByIdAsync(id)
-            ?? throw new NotFoundException(nameof(User), id);
+            ?? throw new NotFoundException(nameof(Dal.User), id);
 
-        user.Role = role;
+        user.Role = (Dal.UserRole)role;
         _uow.Users.Update(user);
         await _uow.SaveAsync();
 
@@ -143,7 +143,7 @@ public class UserService : IUserService
         }
     }
 
-    private TokenDTO GenerateToken(User user)
+    private TokenDTO GenerateToken(Dal.User user)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.Secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -171,7 +171,7 @@ public class UserService : IUserService
         };
     }
 
-    private async Task<User?> FindByEmailAsync(string email)
+    private async Task<Dal.User?> FindByEmailAsync(string email)
     {
         var users = await _uow.Users.GetAllAsync();
         return users.FirstOrDefault(u =>

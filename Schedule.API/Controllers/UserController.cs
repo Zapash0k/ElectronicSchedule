@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Mvc;
 using Schedule.API.ViewModels;
 using Schedule.BLL.DTO;
 using Schedule.BLL.Services.Interfaces;
-using Schedule.DAL.Entities;
 
 namespace Schedule.API.Controllers;
 
@@ -29,13 +28,14 @@ public class UserController : ControllerBase
     }
 
     [HttpPost("api/auth/login")]
-    public async Task<ActionResult<TokenDTO>> Login([FromBody] LoginViewModel model)
+    public async Task<ActionResult<TokenViewModel>> Login([FromBody] LoginViewModel model)
     {
         var dto = _mapper.Map<LoginDTO>(model);
         var result = await _userService.LoginAsync(dto);
-        return Ok(result);
+        return Ok(_mapper.Map<TokenViewModel>(result));
     }
 
+    [Authorize]
     [HttpGet("api/users/{id}")]
     public async Task<ActionResult<UserViewModel>> GetById(int id)
     {

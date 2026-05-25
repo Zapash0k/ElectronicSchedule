@@ -9,6 +9,28 @@ public class LessonRepository : GenericRepository<Lesson>, ILessonRepository
 {
     public LessonRepository(ScheduleContext context) : base(context) { }
 
+    public override async Task<IEnumerable<Lesson>> GetAllAsync()
+    {
+        return await _dbSet
+            .AsNoTracking()
+            .Include(l => l.Teacher).ThenInclude(t => t.Department)
+            .Include(l => l.Group).ThenInclude(g => g.Department)
+            .Include(l => l.Classroom)
+            .Include(l => l.Discipline)
+            .ToListAsync();
+    }
+
+    public override async Task<Lesson?> GetByIdAsync(int id)
+    {
+        return await _dbSet
+            .AsNoTracking()
+            .Include(l => l.Teacher).ThenInclude(t => t.Department)
+            .Include(l => l.Group).ThenInclude(g => g.Department)
+            .Include(l => l.Classroom)
+            .Include(l => l.Discipline)
+            .FirstOrDefaultAsync(l => l.Id == id);
+    }
+
     public async Task<IEnumerable<Lesson>> GetByGroupAsync(int groupId)
     {
         return await _dbSet
