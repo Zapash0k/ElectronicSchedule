@@ -63,9 +63,9 @@ while (true)
     Console.WriteLine("║  6. Delete user                      ║");
     Console.WriteLine("║  7. Validate saved token             ║");
     Console.WriteLine("║  8. Statistics — Overall             ║");
-    Console.WriteLine("║  9. Statistics — By department       ║");
-    Console.WriteLine("║ 10. Statistics — Teacher load        ║");
-    Console.WriteLine("║ 11. Statistics — Group load          ║");
+    Console.WriteLine("║  9. Statistics — All departments     ║");
+    Console.WriteLine("║ 10. Statistics — All teachers        ║");
+    Console.WriteLine("║ 11. Statistics — All groups          ║");
     Console.WriteLine("║ 12.Schedule with filter              ║");
     Console.WriteLine("║ 13.Schedule by group                 ║");
     Console.WriteLine("║ 14.Schedule by teacher               ║");
@@ -144,7 +144,10 @@ static async Task DoRegister(IUserService svc)
 
     var result = await svc.RegisterAsync(new RegisterDTO
     {
-        Username = name, Email = email, Password = pass, Role = role
+        Username = name,
+        Email = email,
+        Password = pass,
+        Role = role
     });
     PrintUser(result);
 }
@@ -216,20 +219,20 @@ static async Task DoOverall(IStatisticsService svc)
 
 static async Task DoByDepartment(IStatisticsService svc)
 {
-    Console.Write("  Department ID: "); var id = int.Parse(Console.ReadLine()!);
-    PrintStats(await svc.GetByDepartmentAsync(id));
+    var list = await svc.GetAllDepartmentsAsync();
+    foreach (var item in list) PrintNamedStats(item);
 }
 
 static async Task DoTeacherLoad(IStatisticsService svc)
 {
-    Console.Write("  Teacher ID: "); var id = int.Parse(Console.ReadLine()!);
-    PrintStats(await svc.GetTeacherLoadAsync(id));
+    var list = await svc.GetAllTeachersAsync();
+    foreach (var item in list) PrintNamedStats(item);
 }
 
 static async Task DoGroupLoad(IStatisticsService svc)
 {
-    Console.Write("  Group ID: "); var id = int.Parse(Console.ReadLine()!);
-    PrintStats(await svc.GetGroupLoadAsync(id));
+    var list = await svc.GetAllGroupsAsync();
+    foreach (var item in list) PrintNamedStats(item);
 }
 
 // ─────────── Print helpers ───────────
@@ -255,6 +258,17 @@ static void PrintStats(StatisticsDTO s)
         Console.WriteLine("  By discipline:");
         foreach (var kv in s.LessonsByDiscipline)
             Console.WriteLine($"    {kv.Key}: {kv.Value}");
+    }
+}
+
+static void PrintNamedStats(NamedStatisticsDTO s)
+{
+    Console.WriteLine($"  [{s.Id}] {s.Name} — {s.TotalLessons} lessons");
+    if (s.LessonsByDay.Count > 0)
+    {
+        Console.WriteLine("    By day:");
+        foreach (var kv in s.LessonsByDay)
+            Console.WriteLine($"      {kv.Key}: {kv.Value}");
     }
 }
 
@@ -527,12 +541,12 @@ static void SeedData(ScheduleContext ctx)
     ctx.Classrooms.AddRange(room1, room2);
 
     ctx.Lessons.AddRange(
-        new Dal.Lesson { Id = 1, DayOfWeek = DayOfWeek.Monday,    LessonNumber = 1, IsOddWeek = true,  DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
-        new Dal.Lesson { Id = 2, DayOfWeek = DayOfWeek.Monday,    LessonNumber = 2, IsOddWeek = true,  DisciplineId = 3, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
-        new Dal.Lesson { Id = 3, DayOfWeek = DayOfWeek.Tuesday,   LessonNumber = 1, IsOddWeek = false, DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 2 },
-        new Dal.Lesson { Id = 4, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 1, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
-        new Dal.Lesson { Id = 5, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 2, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
-        new Dal.Lesson { Id = 6, DayOfWeek = DayOfWeek.Thursday,  LessonNumber = 1, IsOddWeek = false, DisciplineId = 2, TeacherId = 2, GroupId = 1, ClassroomId = 1 }
+        new Dal.Lesson { Id = 1, DayOfWeek = DayOfWeek.Monday, LessonNumber = 1, IsOddWeek = true, DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
+        new Dal.Lesson { Id = 2, DayOfWeek = DayOfWeek.Monday, LessonNumber = 2, IsOddWeek = true, DisciplineId = 3, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
+        new Dal.Lesson { Id = 3, DayOfWeek = DayOfWeek.Tuesday, LessonNumber = 1, IsOddWeek = false, DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 2 },
+        new Dal.Lesson { Id = 4, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 1, IsOddWeek = true, DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
+        new Dal.Lesson { Id = 5, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 2, IsOddWeek = true, DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
+        new Dal.Lesson { Id = 6, DayOfWeek = DayOfWeek.Thursday, LessonNumber = 1, IsOddWeek = false, DisciplineId = 2, TeacherId = 2, GroupId = 1, ClassroomId = 1 }
     );
 
     ctx.SaveChanges();

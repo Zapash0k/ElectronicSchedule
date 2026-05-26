@@ -5,9 +5,9 @@ namespace Schedule.BLL.Services.Interfaces;
 public interface IStatisticsService
 {
     Task<StatisticsDTO> GetOverallAsync();
-    Task<StatisticsDTO> GetByDepartmentAsync(int departmentId);
-    Task<StatisticsDTO> GetTeacherLoadAsync(int teacherId);
-    Task<StatisticsDTO> GetGroupLoadAsync(int groupId);
-    Task<StatisticsDTO> GetByDisciplineAsync(int disciplineId);
+    Task<IEnumerable<NamedStatisticsDTO>> GetAllDepartmentsAsync();
+    Task<IEnumerable<NamedStatisticsDTO>> GetAllTeachersAsync();
+    Task<IEnumerable<NamedStatisticsDTO>> GetAllGroupsAsync();
+    Task<IEnumerable<NamedStatisticsDTO>> GetAllDisciplinesAsync();
     Task<(DayOfWeek Day, int LessonCount)> GetBusiestDayAsync();
 }
