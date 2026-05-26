@@ -20,6 +20,7 @@ public class StatisticsController : ControllerBase
         _mapper = mapper;
     }
 
+    // Загальна статистика
     [HttpGet]
     public async Task<IActionResult> GetOverall()
     {
@@ -27,34 +28,39 @@ public class StatisticsController : ControllerBase
         return Ok(_mapper.Map<StatisticsViewModel>(stats));
     }
 
-    [HttpGet("department/{id}")]
-    public async Task<IActionResult> GetByDepartment(int id)
+    // Статистика по всіх кафедрах
+    [HttpGet("departments")]
+    public async Task<IActionResult> GetAllDepartments()
     {
-        var stats = await _statisticsService.GetByDepartmentAsync(id);
-        return Ok(_mapper.Map<StatisticsViewModel>(stats));
+        var stats = await _statisticsService.GetAllDepartmentsAsync();
+        return Ok(stats);
     }
 
-    [HttpGet("teacher/{id}")]
-    public async Task<IActionResult> GetTeacherLoad(int id)
+    // Статистика по всіх викладачах
+    [HttpGet("teachers")]
+    public async Task<IActionResult> GetAllTeachers()
     {
-        var stats = await _statisticsService.GetTeacherLoadAsync(id);
-        return Ok(_mapper.Map<StatisticsViewModel>(stats));
+        var stats = await _statisticsService.GetAllTeachersAsync();
+        return Ok(stats);
     }
 
-    [HttpGet("group/{id}")]
-    public async Task<IActionResult> GetGroupLoad(int id)
+    // Статистика по всіх групах
+    [HttpGet("groups")]
+    public async Task<IActionResult> GetAllGroups()
     {
-        var stats = await _statisticsService.GetGroupLoadAsync(id);
-        return Ok(_mapper.Map<StatisticsViewModel>(stats));
+        var stats = await _statisticsService.GetAllGroupsAsync();
+        return Ok(stats);
     }
 
-    [HttpGet("discipline/{id}")]
-    public async Task<IActionResult> GetByDiscipline(int id)
+    // Статистика по всіх дисциплінах
+    [HttpGet("disciplines")]
+    public async Task<IActionResult> GetAllDisciplines()
     {
-        var stats = await _statisticsService.GetByDisciplineAsync(id);
-        return Ok(_mapper.Map<StatisticsViewModel>(stats));
+        var stats = await _statisticsService.GetAllDisciplinesAsync();
+        return Ok(stats);
     }
 
+    // Найзавантаженіший день
     [HttpGet("busiest-day")]
     public async Task<IActionResult> GetBusiestDay()
     {

@@ -1,7 +1,6 @@
 using Schedule.BLL.DTO;
 using Schedule.BLL.Exceptions;
 using Schedule.BLL.Services.Interfaces;
-using Schedule.DAL.Entities;
 using Schedule.DAL.Repositories.Interfaces;
 
 namespace Schedule.BLL.Services;
@@ -9,82 +8,137 @@ namespace Schedule.BLL.Services;
 public class StatisticsService : IStatisticsService
 {
     private readonly IUnitOfWork _uow;
+    private readonly ICurrentUserContext _currentUser;
 
-    public StatisticsService(IUnitOfWork uow)
+    public StatisticsService(IUnitOfWork uow, ICurrentUserContext currentUser)
     {
         _uow = uow;
+        _currentUser = currentUser;
+    }
+
+    private void RequireRole(params UserRole[] roles)
+    {
+        if (!_currentUser.IsAuthenticated)
+            throw new UnauthorizedException();
+        if (!roles.Contains(_currentUser.CurrentUser!.Role))
+            throw new ForbiddenException();
     }
 
     public async Task<StatisticsDTO> GetOverallAsync()
     {
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
         var lessons = await _uow.Lessons.GetAllAsync();
         var disciplines = await _uow.Disciplines.GetAllAsync();
-
         return BuildStatistics(lessons, disciplines);
     }
 
-    public async Task<StatisticsDTO> GetByDepartmentAsync(int departmentId)
+    public async Task<IEnumerable<NamedStatisticsDTO>> GetAllDepartmentsAsync()
     {
-        _ = await _uow.Departments.GetByIdAsync(departmentId)
-            ?? throw new NotFoundException(nameof(Department), departmentId);
-
-        var teachers = await _uow.Teachers.GetByDepartmentAsync(departmentId);
-        var teacherIds = teachers.Select(t => t.Id).ToHashSet();
-
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
+        var departments = await _uow.Departments.GetAllAsync();
+        var teachers = await _uow.Teachers.GetAllAsync();
         var allLessons = await _uow.Lessons.GetAllAsync();
-        var lessons = allLessons.Where(l => teacherIds.Contains(l.TeacherId));
+        var lessonsList = allLessons.ToList();
 
-        var disciplines = await _uow.Disciplines.GetAllAsync();
-
-        return BuildStatistics(lessons, disciplines);
-    }
-
-    public async Task<StatisticsDTO> GetTeacherLoadAsync(int teacherId)
-    {
-        _ = await _uow.Teachers.GetByIdAsync(teacherId)
-            ?? throw new NotFoundException(nameof(Teacher), teacherId);
-
-        var lessons = await _uow.Lessons.GetByTeacherAsync(teacherId);
-        var disciplines = await _uow.Disciplines.GetAllAsync();
-
-        return BuildStatistics(lessons, disciplines);
-    }
-
-    public async Task<StatisticsDTO> GetGroupLoadAsync(int groupId)
-    {
-        _ = await _uow.Groups.GetByIdAsync(groupId)
-            ?? throw new NotFoundException(nameof(Group), groupId);
-
-        var lessons = await _uow.Lessons.GetByGroupAsync(groupId);
-        var disciplines = await _uow.Disciplines.GetAllAsync();
-
-        return BuildStatistics(lessons, disciplines);
-    }
-
-    public async Task<StatisticsDTO> GetByDisciplineAsync(int disciplineId)
-    {
-        var discipline = await _uow.Disciplines.GetByIdAsync(disciplineId)
-            ?? throw new NotFoundException(nameof(Discipline), disciplineId);
-
-        var allLessons = await _uow.Lessons.GetAllAsync();
-        var lessons = allLessons.Where(l => l.DisciplineId == disciplineId);
-
-        return new StatisticsDTO
+        var result = new List<NamedStatisticsDTO>();
+        foreach (var dept in departments)
         {
-            TotalLessons = lessons.Count(),
-            SubjectName = discipline.Name,
-            LessonsByDay = lessons
-                .GroupBy(l => l.DayOfWeek)
-                .ToDictionary(g => g.Key.ToString(), g => g.Count()),
-            LessonsByDiscipline = new Dictionary<string, int>
+            var teacherIds = teachers
+                .Where(t => t.DepartmentId == dept.Id)
+                .Select(t => t.Id)
+                .ToHashSet();
+
+            var lessons = lessonsList.Where(l => teacherIds.Contains(l.TeacherId)).ToList();
+
+            result.Add(new NamedStatisticsDTO
             {
-                { discipline.Name, lessons.Count() }
-            }
-        };
+                Id = dept.Id,
+                Name = dept.Name,
+                TotalLessons = lessons.Count,
+                LessonsByDay = lessons
+                    .GroupBy(l => l.DayOfWeek)
+                    .ToDictionary(g => g.Key.ToString(), g => g.Count())
+            });
+        }
+        return result;
+    }
+
+    public async Task<IEnumerable<NamedStatisticsDTO>> GetAllTeachersAsync()
+    {
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
+        var teachers = await _uow.Teachers.GetAllAsync();
+        var allLessons = await _uow.Lessons.GetAllAsync();
+        var lessonsList = allLessons.ToList();
+
+        var result = new List<NamedStatisticsDTO>();
+        foreach (var teacher in teachers)
+        {
+            var lessons = lessonsList.Where(l => l.TeacherId == teacher.Id).ToList();
+            result.Add(new NamedStatisticsDTO
+            {
+                Id = teacher.Id,
+                Name = $"{teacher.LastName} {teacher.FirstName}" +
+                       (teacher.Patronymic != null ? $" {teacher.Patronymic}" : ""),
+                TotalLessons = lessons.Count,
+                LessonsByDay = lessons
+                    .GroupBy(l => l.DayOfWeek)
+                    .ToDictionary(g => g.Key.ToString(), g => g.Count())
+            });
+        }
+        return result;
+    }
+
+    public async Task<IEnumerable<NamedStatisticsDTO>> GetAllGroupsAsync()
+    {
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
+        var groups = await _uow.Groups.GetAllAsync();
+        var allLessons = await _uow.Lessons.GetAllAsync();
+        var lessonsList = allLessons.ToList();
+
+        var result = new List<NamedStatisticsDTO>();
+        foreach (var group in groups)
+        {
+            var lessons = lessonsList.Where(l => l.GroupId == group.Id).ToList();
+            result.Add(new NamedStatisticsDTO
+            {
+                Id = group.Id,
+                Name = group.Name,
+                TotalLessons = lessons.Count,
+                LessonsByDay = lessons
+                    .GroupBy(l => l.DayOfWeek)
+                    .ToDictionary(g => g.Key.ToString(), g => g.Count())
+            });
+        }
+        return result;
+    }
+
+    public async Task<IEnumerable<NamedStatisticsDTO>> GetAllDisciplinesAsync()
+    {
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
+        var disciplines = await _uow.Disciplines.GetAllAsync();
+        var allLessons = await _uow.Lessons.GetAllAsync();
+        var lessonsList = allLessons.ToList();
+
+        var result = new List<NamedStatisticsDTO>();
+        foreach (var discipline in disciplines)
+        {
+            var lessons = lessonsList.Where(l => l.DisciplineId == discipline.Id).ToList();
+            result.Add(new NamedStatisticsDTO
+            {
+                Id = discipline.Id,
+                Name = discipline.Name,
+                TotalLessons = lessons.Count,
+                LessonsByDay = lessons
+                    .GroupBy(l => l.DayOfWeek)
+                    .ToDictionary(g => g.Key.ToString(), g => g.Count())
+            });
+        }
+        return result;
     }
 
     public async Task<(DayOfWeek Day, int LessonCount)> GetBusiestDayAsync()
     {
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
         var lessons = await _uow.Lessons.GetAllAsync();
 
         var busiest = lessons
@@ -99,18 +153,19 @@ public class StatisticsService : IStatisticsService
     }
 
     private static StatisticsDTO BuildStatistics(
-        IEnumerable<Lesson> lessons,
-        IEnumerable<Discipline> disciplines)
+        IEnumerable<Schedule.DAL.Entities.Lesson> lessons,
+        IEnumerable<Schedule.DAL.Entities.Discipline> disciplines)
     {
         var disciplineLookup = disciplines.ToDictionary(d => d.Id, d => d.Name);
+        var lessonsList = lessons.ToList();
 
         return new StatisticsDTO
         {
-            TotalLessons = lessons.Count(),
-            LessonsByDay = lessons
+            TotalLessons = lessonsList.Count,
+            LessonsByDay = lessonsList
                 .GroupBy(l => l.DayOfWeek)
                 .ToDictionary(g => g.Key.ToString(), g => g.Count()),
-            LessonsByDiscipline = lessons
+            LessonsByDiscipline = lessonsList
                 .GroupBy(l => l.DisciplineId)
                 .ToDictionary(
                     g => disciplineLookup.GetValueOrDefault(g.Key, "Невідома дисципліна"),

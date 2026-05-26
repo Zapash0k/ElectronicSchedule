@@ -9,7 +9,7 @@ namespace Schedule.API.Controllers;
 
 [ApiController]
 [Route("api/schedule")]
-[Authorize]
+[Authorize] // неавторизовані не мають доступу взагалі
 public class ScheduleController : ControllerBase
 {
     private readonly IScheduleService _scheduleService;
@@ -21,7 +21,10 @@ public class ScheduleController : ControllerBase
         _mapper = mapper;
     }
 
+    // Загальний розклад з усіма фільтрами (аудиторії, групи, викладачі, дисципліни)
+    // Тільки Адміністратор та Управлінський склад
     [HttpGet]
+    [Authorize(Roles = "Administrator,ManagementStaff")]
     public async Task<IActionResult> GetSchedule([FromQuery] FilterViewModel vm)
     {
         var filter = _mapper.Map<FilterDTO>(vm);
@@ -30,25 +33,31 @@ public class ScheduleController : ControllerBase
     }
 
     [HttpGet("{id}")]
+    [Authorize(Roles = "Administrator,ManagementStaff,Editor")]
     public async Task<IActionResult> GetById(int id)
     {
         var lesson = await _scheduleService.GetByIdAsync(id);
         return Ok(_mapper.Map<LessonViewModel>(lesson));
     }
 
+    // Розклад викладача — Адміністратор, Управлінський склад, Викладачі
     [HttpGet("teacher/{id}")]
+    [Authorize(Roles = "Administrator,ManagementStaff,Teacher")]
     public async Task<IActionResult> GetByTeacher(int id)
     {
         var lessons = await _scheduleService.GetByTeacherAsync(id);
         return Ok(_mapper.Map<IEnumerable<LessonViewModel>>(lessons));
     }
 
+    // Розклад групи — усі авторизовані (включно зі Студентами)
     [HttpGet("group/{id}")]
     public async Task<IActionResult> GetByGroup(int id)
     {
         var lessons = await _scheduleService.GetByGroupAsync(id);
         return Ok(_mapper.Map<IEnumerable<LessonViewModel>>(lessons));
     }
+
+    // ─── Редагування (тільки Адміністратор та Редактор) ──────────────────────
 
     [HttpPost]
     [Authorize(Roles = "Administrator,Editor")]
@@ -77,9 +86,10 @@ public class ScheduleController : ControllerBase
         return NoContent();
     }
 
-    // ─── Reference data ───────────────────────────────────────────────────────
+    // ─── Довідникові дані ─────────────────────────────────────────────────────
 
     [HttpGet("teachers")]
+    [Authorize(Roles = "Administrator,ManagementStaff,Editor")]
     public async Task<IActionResult> GetTeachers()
     {
         var teachers = await _scheduleService.GetAllTeachersAsync();
@@ -103,6 +113,7 @@ public class ScheduleController : ControllerBase
     }
 
     [HttpGet("classrooms")]
+    [Authorize(Roles = "Administrator,ManagementStaff,Editor")]
     public async Task<IActionResult> GetClassrooms()
     {
         var classrooms = await _scheduleService.GetAllClassroomsAsync();
@@ -119,6 +130,7 @@ public class ScheduleController : ControllerBase
     }
 
     [HttpGet("disciplines")]
+    [Authorize(Roles = "Administrator,ManagementStaff,Editor")]
     public async Task<IActionResult> GetDisciplines()
     {
         var disciplines = await _scheduleService.GetAllDisciplinesAsync();
@@ -135,6 +147,7 @@ public class ScheduleController : ControllerBase
     }
 
     [HttpGet("departments")]
+    [Authorize(Roles = "Administrator,ManagementStaff,Editor")]
     public async Task<IActionResult> GetDepartments()
     {
         var departments = await _scheduleService.GetAllDepartmentsAsync();

@@ -1,6 +1,8 @@
 using Moq;
+using Schedule.BLL.DTO;
 using Schedule.BLL.Exceptions;
 using Schedule.BLL.Services;
+using Schedule.BLL.Services.Interfaces;
 using Schedule.DAL.Entities;
 using Schedule.DAL.Repositories.Interfaces;
 
@@ -24,7 +26,10 @@ public class StatisticsServiceTests
         _uow.Setup(u => u.Teachers).Returns(_teachers.Object);
         _uow.Setup(u => u.Groups).Returns(_groups.Object);
 
-        _svc = new StatisticsService(_uow.Object);
+        var ctx = new CurrentUserContext();
+        ctx.SetUser(new UserDTO { Id = 1, Username = "admin", Email = "admin", Role = BLL.DTO.UserRole.Administrator });
+
+        _svc = new StatisticsService(_uow.Object, ctx);
     }
 
     // --- GetOverall ---
@@ -49,103 +54,75 @@ public class StatisticsServiceTests
         Assert.Equal(3, result.TotalLessons);
     }
 
-    // --- GetByDepartment ---
+    // --- GetAllDepartments ---
 
     [Fact]
-    public async Task GetByDepartmentAsync_DepartmentNotFound_ThrowsNotFoundException()
+    public async Task GetAllDepartmentsAsync_ReturnsOnlyDepartmentLessons()
     {
         // Arrange
-        _departments.Setup(r => r.GetByIdAsync(99)).ReturnsAsync((Department?)null);
+        _departments.Setup(r => r.GetAllAsync())
+            .ReturnsAsync(new List<Department> { new Department { Id = 1, Name = "CS" } });
 
-        // Act & Assert
-        await Assert.ThrowsAsync<NotFoundException>(() => _svc.GetByDepartmentAsync(99));
-    }
-
-    [Fact]
-    public async Task GetByDepartmentAsync_Found_ReturnsOnlyDepartmentLessons()
-    {
-        // Arrange
-        _departments.Setup(r => r.GetByIdAsync(1))
-            .ReturnsAsync(new Department { Id = 1, Name = "CS" });
-
-        _teachers.Setup(r => r.GetByDepartmentAsync(1))
-            .ReturnsAsync(new List<Teacher> { new Teacher { Id = 10 } });
+        _teachers.Setup(r => r.GetAllAsync())
+            .ReturnsAsync(new List<Teacher> { new Teacher { Id = 10, DepartmentId = 1 } });
 
         _lessons.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<Lesson>
         {
             FakeLesson(1, DayOfWeek.Monday, teacherId: 10),
             FakeLesson(2, DayOfWeek.Monday, teacherId: 99) // other department — excluded
         });
-        _disciplines.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<Discipline>());
 
         // Act
-        var result = await _svc.GetByDepartmentAsync(1);
+        var result = (await _svc.GetAllDepartmentsAsync()).ToList();
 
         // Assert
-        Assert.Equal(1, result.TotalLessons);
+        Assert.Single(result);
+        Assert.Equal(1, result[0].TotalLessons);
     }
 
-    // --- GetTeacherLoad ---
+    // --- GetAllTeachers ---
 
     [Fact]
-    public async Task GetTeacherLoadAsync_TeacherNotFound_ThrowsNotFoundException()
+    public async Task GetAllTeachersAsync_ReturnsTeacherLessons()
     {
         // Arrange
-        _teachers.Setup(r => r.GetByIdAsync(5)).ReturnsAsync((Teacher?)null);
-
-        // Act & Assert
-        await Assert.ThrowsAsync<NotFoundException>(() => _svc.GetTeacherLoadAsync(5));
-    }
-
-    [Fact]
-    public async Task GetTeacherLoadAsync_Found_ReturnsTeacherLessons()
-    {
-        // Arrange
-        _teachers.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(new Teacher { Id = 1 });
-        _lessons.Setup(r => r.GetByTeacherAsync(1)).ReturnsAsync(new List<Lesson>
+        _teachers.Setup(r => r.GetAllAsync())
+            .ReturnsAsync(new List<Teacher> { new Teacher { Id = 1, FirstName = "A", LastName = "B" } });
+        _lessons.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<Lesson>
         {
-            FakeLesson(1, DayOfWeek.Monday),
-            FakeLesson(2, DayOfWeek.Wednesday)
+            FakeLesson(1, DayOfWeek.Monday, teacherId: 1),
+            FakeLesson(2, DayOfWeek.Wednesday, teacherId: 1)
         });
-        _disciplines.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<Discipline>());
 
         // Act
-        var result = await _svc.GetTeacherLoadAsync(1);
+        var result = (await _svc.GetAllTeachersAsync()).ToList();
 
         // Assert
-        Assert.Equal(2, result.TotalLessons);
+        Assert.Single(result);
+        Assert.Equal(2, result[0].TotalLessons);
     }
 
-    // --- GetGroupLoad ---
+    // --- GetAllGroups ---
 
     [Fact]
-    public async Task GetGroupLoadAsync_GroupNotFound_ThrowsNotFoundException()
+    public async Task GetAllGroupsAsync_ReturnsGroupLessons()
     {
         // Arrange
-        _groups.Setup(r => r.GetByIdAsync(5)).ReturnsAsync((Group?)null);
-
-        // Act & Assert
-        await Assert.ThrowsAsync<NotFoundException>(() => _svc.GetGroupLoadAsync(5));
-    }
-
-    [Fact]
-    public async Task GetGroupLoadAsync_Found_ReturnsGroupLessons()
-    {
-        // Arrange
-        _groups.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(new Group { Id = 1 });
-        _lessons.Setup(r => r.GetByGroupAsync(1)).ReturnsAsync(new List<Lesson>
+        _groups.Setup(r => r.GetAllAsync())
+            .ReturnsAsync(new List<Group> { new Group { Id = 1, Name = "КН-21" } });
+        _lessons.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<Lesson>
         {
-            FakeLesson(1, DayOfWeek.Tuesday),
-            FakeLesson(2, DayOfWeek.Thursday),
-            FakeLesson(3, DayOfWeek.Friday)
+            FakeLesson(1, DayOfWeek.Tuesday, groupId: 1),
+            FakeLesson(2, DayOfWeek.Thursday, groupId: 1),
+            FakeLesson(3, DayOfWeek.Friday, groupId: 1)
         });
-        _disciplines.Setup(r => r.GetAllAsync()).ReturnsAsync(new List<Discipline>());
 
         // Act
-        var result = await _svc.GetGroupLoadAsync(1);
+        var result = (await _svc.GetAllGroupsAsync()).ToList();
 
         // Assert
-        Assert.Equal(3, result.TotalLessons);
+        Assert.Single(result);
+        Assert.Equal(3, result[0].TotalLessons);
     }
 
     // --- GetBusiestDay ---
@@ -186,7 +163,7 @@ public class StatisticsServiceTests
 
     // --- Helpers ---
 
-    private static Lesson FakeLesson(int id, DayOfWeek day, int teacherId = 1)
+    private static Lesson FakeLesson(int id, DayOfWeek day, int teacherId = 1, int groupId = 1)
     {
         return new Lesson
         {
@@ -195,7 +172,7 @@ public class StatisticsServiceTests
             LessonNumber = 1,
             IsOddWeek = true,
             TeacherId = teacherId,
-            GroupId = 1,
+            GroupId = groupId,
             ClassroomId = 1,
             DisciplineId = 1
         };

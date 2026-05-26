@@ -25,7 +25,7 @@ else
 using var context = new ScheduleContext(dbOptions.Options);
 if (usePersistent)
     context.Database.EnsureCreated();
-else
+if (!context.Users.Any())
     SeedData(context);
 
 // ── Services ──
@@ -42,94 +42,244 @@ var jwtSettings = Options.Create(new JwtSettings
     Audience = "Console.User"
 });
 
+var currentUserContext = new CurrentUserContext();
 IUserService userService = new UserService(uow, mapper, jwtSettings);
-IStatisticsService statsService = new StatisticsService(uow);
-IScheduleService scheduleService = new ScheduleService(uow, mapper);
+IStatisticsService statsService = new StatisticsService(uow, currentUserContext);
+IScheduleService scheduleService = new ScheduleService(uow, mapper, currentUserContext);
 
 string? savedToken = null;
 
-// ── Menu loop ──
-while (true)
+// ── Helpers ──
+void PrintHeader()
 {
     Console.WriteLine();
-    Console.WriteLine("╔══════════════════════════════════════╗");
-    Console.WriteLine("║       Electronic Schedule Demo       ║");
-    Console.WriteLine("╠══════════════════════════════════════╣");
-    Console.WriteLine("║  1. Register user                    ║");
-    Console.WriteLine("║  2. Login                            ║");
-    Console.WriteLine("║  3. Get user by ID                   ║");
-    Console.WriteLine("║  4. Get all users                    ║");
-    Console.WriteLine("║  5. Change user role                 ║");
-    Console.WriteLine("║  6. Delete user                      ║");
-    Console.WriteLine("║  7. Validate saved token             ║");
-    Console.WriteLine("║  8. Statistics — Overall             ║");
-    Console.WriteLine("║  9. Statistics — By department       ║");
-    Console.WriteLine("║ 10. Statistics — Teacher load        ║");
-    Console.WriteLine("║ 11. Statistics — Group load          ║");
-    Console.WriteLine("║ 12.Schedule with filter              ║");
-    Console.WriteLine("║ 13.Schedule by group                 ║");
-    Console.WriteLine("║ 14.Schedule by teacher               ║");
-    Console.WriteLine("║ 15.Lesson by ID                      ║");
-    Console.WriteLine("║ 16.Add lesson                        ║");
-    Console.WriteLine("║ 17.Update lesson                     ║");
-    Console.WriteLine("║ 18.Delete lesson                     ║");
-    Console.WriteLine("║ 19.All teachers                      ║");
-    Console.WriteLine("║ 20.All groups                        ║");
-    Console.WriteLine("║ 21.All classrooms                    ║");
-    Console.WriteLine("║ 22.All disciplines                   ║");
-    Console.WriteLine("║ 23.All departments                   ║");
-    Console.WriteLine("║ 24.Add group                         ║");
-    Console.WriteLine("║ 25.Add classroom                     ║");
-    Console.WriteLine("║ 26.Add discipline                    ║");
-    Console.WriteLine("║ 27.Add department                    ║");
-    Console.WriteLine("║  0. Exit                             ║");
-    Console.WriteLine("╚══════════════════════════════════════╝");
+    Console.WriteLine("╔════════════════════════════════════════╗");
+    Console.WriteLine("║        Electronic Schedule             ║");
+    Console.WriteLine("╠════════════════════════════════════════╣");
+    if (currentUserContext.IsAuthenticated)
+    {
+        var u = currentUserContext.CurrentUser!;
+        Console.ForegroundColor = ConsoleColor.Green;
+        Console.WriteLine($"║  Logged in: {u.Username,-15} ({u.Role})");
+        Console.ResetColor();
+    }
+    else
+    {
+        Console.ForegroundColor = ConsoleColor.Yellow;
+        Console.WriteLine("║  Not logged in");
+        Console.ResetColor();
+    }
+    Console.WriteLine("╚════════════════════════════════════════╝");
+}
+
+async Task RunSubMenu(string title, (string key, string label, Func<Task> action)[] items)
+{
+    while (true)
+    {
+        PrintHeader();
+        Console.WriteLine($"  ── {title} ──");
+        foreach (var (key, label, _) in items)
+            Console.WriteLine($"  {key}. {label}");
+        Console.WriteLine("  0. Back");
+        Console.Write("Choice: ");
+
+        var sub = Console.ReadLine()?.Trim();
+        Console.WriteLine();
+        if (sub == "0" || string.IsNullOrEmpty(sub)) return;
+
+        var match = items.FirstOrDefault(i => i.key == sub);
+        if (match.action == null) { Console.WriteLine("  Unknown option."); continue; }
+
+        try { await match.action(); }
+        catch (Exception ex)
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"  ERROR [{ex.GetType().Name}]: {ex.Message}");
+            Console.ResetColor();
+        }
+    }
+}
+
+// ── Main menu loop ──
+while (true)
+{
+    PrintHeader();
+    Console.WriteLine("  1. Auth (Login / Register / Logout)");
+    Console.WriteLine("  2. User Management");
+    Console.WriteLine("  3. View Schedule");
+    Console.WriteLine("  4. Statistics");
+    Console.WriteLine("  5. Schedule Management");
+    Console.WriteLine("  6. Reference Data");
+    Console.WriteLine("  0. Exit");
     Console.Write("Choice: ");
 
     var choice = Console.ReadLine()?.Trim();
     Console.WriteLine();
 
-    try
+    switch (choice)
     {
-        switch (choice)
-        {
-            case "1": await DoRegister(userService); break;
-            case "2": savedToken = await DoLogin(userService); break;
-            case "3": await DoGetById(userService); break;
-            case "4": await DoGetAll(userService); break;
-            case "5": await DoChangeRole(userService); break;
-            case "6": await DoDelete(userService); break;
-            case "7": DoValidateToken(userService, savedToken); break;
-            case "8": await DoOverall(statsService); break;
-            case "9": await DoByDepartment(statsService); break;
-            case "10": await DoTeacherLoad(statsService); break;
-            case "11": await DoGroupLoad(statsService); break;
-            case "12": await DoGetSchedule(scheduleService); break;
-            case "13": await DoGetByGroup(scheduleService); break;
-            case "14": await DoGetByTeacher(scheduleService); break;
-            case "15": await DoGetLessonById(scheduleService); break;
-            case "16": await DoAddLesson(scheduleService); break;
-            case "17": await DoUpdateLesson(scheduleService); break;
-            case "18": await DoDeleteLesson(scheduleService); break;
-            case "19": await DoGetTeachers(scheduleService); break;
-            case "20": await DoGetGroups(scheduleService); break;
-            case "21": await DoGetClassrooms(scheduleService); break;
-            case "22": await DoGetDisciplines(scheduleService); break;
-            case "23": await DoGetDepartments(scheduleService); break;
-            case "24": await DoAddGroup(scheduleService); break;
-            case "25": await DoAddClassroom(scheduleService); break;
-            case "26": await DoAddDiscipline(scheduleService); break;
-            case "27": await DoAddDepartment(scheduleService); break;
-            case "0": Console.WriteLine("Bye!"); return;
-            default: Console.WriteLine("Unknown option."); break;
-        }
+        case "1":
+            await RunSubMenu("Auth", new (string, string, Func<Task>)[]
+            {
+                ("1", "Login",    async () => savedToken = await DoLogin(userService, currentUserContext)),
+                ("2", "Register", () => DoRegister(userService)),
+                ("3", "Logout",   () => { currentUserContext.Clear(); savedToken = null;
+                                          Console.WriteLine("  Logged out."); return Task.CompletedTask; }),
+            });
+            break;
+
+        case "2":
+            if (!currentUserContext.IsAuthenticated || currentUserContext.CurrentUser!.Role != UserRole.Administrator)
+            {
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine("  Доступ лише для адміністраторів.");
+                Console.ResetColor();
+                break;
+            }
+            await RunSubMenu("User Management", new (string, string, Func<Task>)[]
+            {
+                ("1", "Get user by ID",   () => DoGetById(userService)),
+                ("2", "Get all users",    () => DoGetAll(userService)),
+                ("3", "Change user role", () => DoChangeRole(userService)),
+                ("4", "Delete user",      () => DoDelete(userService)),
+            });
+            break;
+
+        case "3":
+            await RunSubMenu("View Schedule", new (string, string, Func<Task>)[]
+            {
+                ("1", "Schedule by group",    () => DoGetByGroup(scheduleService)),
+                ("2", "Schedule by teacher",  () => DoGetByTeacher(scheduleService)),
+                ("3", "Schedule with filters", () => DoGetSchedule(scheduleService)),
+                ("4", "Lesson by ID",         () => DoGetLessonById(scheduleService)),
+            });
+            break;
+
+        case "4":
+            await RunSubMenu("Statistics", new (string, string, Func<Task>)[]
+            {
+                ("1", "Overall statistics", () => DoOverall(statsService)),
+                ("2", "By departments",     () => DoByDepartment(statsService)),
+                ("3", "By teachers",        () => DoTeacherLoad(statsService)),
+                ("4", "By groups",          () => DoGroupLoad(statsService)),
+                ("5", "By disciplines",     () => DoDisciplineStats(statsService)),
+                ("6", "Busiest day",        () => DoBusiestDay(statsService)),
+            });
+            break;
+
+        case "5":
+            await RunSubMenu("Schedule Management", new (string, string, Func<Task>)[]
+            {
+                ("1", "Add lesson",    () => DoAddLesson(scheduleService)),
+                ("2", "Update lesson", () => DoUpdateLesson(scheduleService)),
+                ("3", "Delete lesson", () => DoDeleteLesson(scheduleService)),
+            });
+            break;
+
+        case "6":
+            await RunSubMenu("Reference Data", new (string, string, Func<Task>)[]
+            {
+                ("1", "All groups",      () => DoGetGroups(scheduleService)),
+                ("2", "All teachers",    () => DoGetTeachers(scheduleService)),
+                ("3", "All classrooms",  () => DoGetClassrooms(scheduleService)),
+                ("4", "All disciplines", () => DoGetDisciplines(scheduleService)),
+                ("5", "All departments", () => DoGetDepartments(scheduleService)),
+                ("6", "Add group",       () => DoAddGroup(scheduleService)),
+                ("7", "Add classroom",   () => DoAddClassroom(scheduleService)),
+                ("8", "Add discipline",  () => DoAddDiscipline(scheduleService)),
+                ("9", "Add department",  () => DoAddDepartment(scheduleService)),
+            });
+            break;
+
+        case "0": Console.WriteLine("Bye!"); return;
+        default: Console.WriteLine("Unknown option."); break;
     }
-    catch (Exception ex)
-    {
-        Console.ForegroundColor = ConsoleColor.Red;
-        Console.WriteLine($"  ERROR [{ex.GetType().Name}]: {ex.Message}");
-        Console.ResetColor();
-    }
+}
+
+// ─────────── Pickers ───────────
+
+static int? PickFromList<T>(IList<T> items, Func<T, int> getId, Func<T, string> getLabel,
+    string title, bool allowSkip = false)
+{
+    if (items.Count == 0) { Console.WriteLine("  (список порожній)"); return null; }
+    Console.WriteLine($"  ── {title} ──");
+    for (int i = 0; i < items.Count; i++)
+        Console.WriteLine($"  {i + 1}. {getLabel(items[i])}");
+    if (allowSkip) Console.WriteLine("  0. Пропустити");
+    Console.Write("  Виберіть номер: ");
+    var input = Console.ReadLine()?.Trim();
+    if (string.IsNullOrEmpty(input)) return allowSkip ? null : PickFromList(items, getId, getLabel, title, allowSkip);
+    if (input == "0" && allowSkip) return null;
+    if (int.TryParse(input, out var idx) && idx >= 1 && idx <= items.Count)
+        return getId(items[idx - 1]);
+    Console.WriteLine("  Невірний вибір.");
+    return PickFromList(items, getId, getLabel, title, allowSkip);
+}
+
+static async Task<int?> PickGroup(IScheduleService svc, bool allowSkip = false)
+{
+    var list = (await svc.GetAllGroupsAsync()).ToList();
+    return PickFromList(list, g => g.Id, g => $"{g.Name} ({g.DepartmentName})", "Групи", allowSkip);
+}
+
+static async Task<int?> PickTeacher(IScheduleService svc, bool allowSkip = false)
+{
+    var list = (await svc.GetAllTeachersAsync()).ToList();
+    return PickFromList(list, t => t.Id, t => $"{t.LastName} {t.FirstName} ({t.DepartmentName})", "Викладачі", allowSkip);
+}
+
+static async Task<int?> PickClassroom(IScheduleService svc, bool allowSkip = false)
+{
+    var list = (await svc.GetAllClassroomsAsync()).ToList();
+    return PickFromList(list, c => c.Id, c => $"{c.Number}, {c.Building} ({c.Capacity} місць)", "Аудиторії", allowSkip);
+}
+
+static async Task<int?> PickDiscipline(IScheduleService svc, bool allowSkip = false)
+{
+    var list = (await svc.GetAllDisciplinesAsync()).ToList();
+    return PickFromList(list, d => d.Id, d => d.Name, "Дисципліни", allowSkip);
+}
+
+static async Task<int?> PickDepartment(IScheduleService svc, bool allowSkip = false)
+{
+    var list = (await svc.GetAllDepartmentsAsync()).ToList();
+    return PickFromList(list, d => d.Id, d => d.Name, "Кафедри", allowSkip);
+}
+
+static DayOfWeek? PickDay(bool allowSkip = false)
+{
+    string[] days = { "Неділя", "Понеділок", "Вівторок", "Середа", "Четвер", "П'ятниця", "Субота" };
+    Console.WriteLine("  ── День тижня ──");
+    for (int i = 1; i <= 6; i++) Console.WriteLine($"  {i}. {days[i]}");
+    Console.WriteLine($"  7. {days[0]}");
+    if (allowSkip) Console.WriteLine("  0. Пропустити");
+    Console.Write("  Виберіть: ");
+    var input = Console.ReadLine()?.Trim();
+    if (string.IsNullOrEmpty(input) && allowSkip) return null;
+    if (input == "0" && allowSkip) return null;
+    if (int.TryParse(input, out var idx) && idx >= 1 && idx <= 7)
+        return idx == 7 ? DayOfWeek.Sunday : (DayOfWeek)idx;
+    Console.WriteLine("  Невірний вибір.");
+    return PickDay(allowSkip);
+}
+
+static UserRole? PickRole()
+{
+    var roles = Enum.GetValues<UserRole>();
+    Console.WriteLine("  ── Роль ──");
+    for (int i = 0; i < roles.Length; i++)
+        Console.WriteLine($"  {i + 1}. {roles[i]}");
+    Console.Write("  Виберіть: ");
+    var input = Console.ReadLine()?.Trim();
+    if (int.TryParse(input, out var idx) && idx >= 1 && idx <= roles.Length)
+        return roles[idx - 1];
+    Console.WriteLine("  Невірний вибір.");
+    return PickRole();
+}
+
+static int? PickUser(IList<UserDTO> users)
+{
+    return PickFromList(users, u => u.Id, u => $"{u.Username} | {u.Email} | {u.Role}", "Користувачі");
 }
 
 // ─────────── Handlers ───────────
@@ -144,21 +294,29 @@ static async Task DoRegister(IUserService svc)
 
     var result = await svc.RegisterAsync(new RegisterDTO
     {
-        Username = name, Email = email, Password = pass, Role = role
+        Username = name,
+        Email = email,
+        Password = pass,
+        Role = role
     });
     PrintUser(result);
 }
 
-static async Task<string?> DoLogin(IUserService svc)
+static async Task<string?> DoLogin(IUserService svc, ICurrentUserContext ctx)
 {
     Console.Write("  Email: "); var email = Console.ReadLine()!;
     Console.Write("  Password: "); var pass = Console.ReadLine()!;
 
     var token = await svc.LoginAsync(new LoginDTO { Email = email, Password = pass });
 
+    // Set current user context from the token
+    var user = svc.ValidateToken(token.Token);
+    if (user != null)
+        ctx.SetUser(user);
+
     Console.ForegroundColor = ConsoleColor.Green;
+    Console.WriteLine($"  Logged in as: {user?.Username} ({user?.Role})");
     Console.WriteLine($"  Token saved! Expires: {token.Expiry:yyyy-MM-dd HH:mm:ss}");
-    Console.WriteLine($"  JWT: {token.Token[..60]}...");
     Console.ResetColor();
     return token.Token;
 }
@@ -180,32 +338,24 @@ static async Task DoGetAll(IUserService svc)
 
 static async Task DoChangeRole(IUserService svc)
 {
-    Console.Write("  User ID: "); var id = int.Parse(Console.ReadLine()!);
-    Console.Write("  New role (Administrator/Editor/Teacher/Student): "); var roleStr = Console.ReadLine()!;
-    Enum.TryParse<UserRole>(roleStr, true, out var role);
+    var users = (await svc.GetAllAsync()).ToList();
+    var id = PickUser(users);
+    if (id == null) return;
+    var role = PickRole();
+    if (role == null) return;
 
-    var result = await svc.ChangeRoleAsync(id, role);
+    var result = await svc.ChangeRoleAsync(id.Value, role.Value);
     Console.WriteLine($"  Updated:");
     PrintUser(result);
 }
 
 static async Task DoDelete(IUserService svc)
 {
-    Console.Write("  User ID: "); var id = int.Parse(Console.ReadLine()!);
-    await svc.DeleteAsync(id);
+    var users = (await svc.GetAllAsync()).ToList();
+    var id = PickUser(users);
+    if (id == null) return;
+    await svc.DeleteAsync(id.Value);
     Console.WriteLine("  Deleted.");
-}
-
-static void DoValidateToken(IUserService svc, string? token)
-{
-    if (string.IsNullOrEmpty(token))
-    {
-        Console.WriteLine("  No saved token. Login first.");
-        return;
-    }
-    var user = svc.ValidateToken(token);
-    if (user == null) Console.WriteLine("  Token invalid / expired.");
-    else { Console.WriteLine("  Token valid:"); PrintUser(user); }
 }
 
 static async Task DoOverall(IStatisticsService svc)
@@ -216,20 +366,32 @@ static async Task DoOverall(IStatisticsService svc)
 
 static async Task DoByDepartment(IStatisticsService svc)
 {
-    Console.Write("  Department ID: "); var id = int.Parse(Console.ReadLine()!);
-    PrintStats(await svc.GetByDepartmentAsync(id));
+    var list = await svc.GetAllDepartmentsAsync();
+    foreach (var item in list) PrintNamedStats(item);
 }
 
 static async Task DoTeacherLoad(IStatisticsService svc)
 {
-    Console.Write("  Teacher ID: "); var id = int.Parse(Console.ReadLine()!);
-    PrintStats(await svc.GetTeacherLoadAsync(id));
+    var list = await svc.GetAllTeachersAsync();
+    foreach (var item in list) PrintNamedStats(item);
 }
 
 static async Task DoGroupLoad(IStatisticsService svc)
 {
-    Console.Write("  Group ID: "); var id = int.Parse(Console.ReadLine()!);
-    PrintStats(await svc.GetGroupLoadAsync(id));
+    var list = await svc.GetAllGroupsAsync();
+    foreach (var item in list) PrintNamedStats(item);
+}
+
+static async Task DoDisciplineStats(IStatisticsService svc)
+{
+    var list = await svc.GetAllDisciplinesAsync();
+    foreach (var item in list) PrintNamedStats(item);
+}
+
+static async Task DoBusiestDay(IStatisticsService svc)
+{
+    var (day, count) = await svc.GetBusiestDayAsync();
+    Console.WriteLine($"  Busiest day: {day} — {count} lessons");
 }
 
 // ─────────── Print helpers ───────────
@@ -258,31 +420,43 @@ static void PrintStats(StatisticsDTO s)
     }
 }
 
+static void PrintNamedStats(NamedStatisticsDTO s)
+{
+    Console.WriteLine($"  [{s.Id}] {s.Name} — {s.TotalLessons} lessons");
+    if (s.LessonsByDay.Count > 0)
+    {
+        Console.WriteLine("    By day:");
+        foreach (var kv in s.LessonsByDay)
+            Console.WriteLine($"      {kv.Key}: {kv.Value}");
+    }
+}
+
 
 // ─────────── Schedule methods───────────
 // ======== Show of the schedule ========
 static async Task DoGetSchedule(IScheduleService svc)
 {
-    Console.WriteLine("  Введіть фільтри (Enter — пропустити):");
-    Console.Write("  ID групи: "); var gStr = Console.ReadLine();
-    Console.Write("  ID викладача: "); var tStr = Console.ReadLine();
-    Console.Write("  ID аудиторії: "); var cStr = Console.ReadLine();
-    Console.Write("  ID дисципліни: "); var dStr = Console.ReadLine();
-    Console.Write("  ID кафедри: "); var depStr = Console.ReadLine();
-    Console.Write("  День (0=Нд,1=Пн…6=Сб, або Enter): "); var dayStr = Console.ReadLine();
-    Console.Write("  Тиждень (odd/even, або Enter): "); var wStr = Console.ReadLine();
+    Console.WriteLine("  Оберіть фільтри (0 — пропустити):");
+    var groupId = await PickGroup(svc, allowSkip: true);
+    var teacherId = await PickTeacher(svc, allowSkip: true);
+    var classroomId = await PickClassroom(svc, allowSkip: true);
+    var disciplineId = await PickDiscipline(svc, allowSkip: true);
+    var departmentId = await PickDepartment(svc, allowSkip: true);
+    var day = PickDay(allowSkip: true);
+
+    Console.Write("  Тиждень (1=непарний, 2=парний, Enter=всі): ");
+    var wStr = Console.ReadLine()?.Trim();
+    bool? isOddWeek = wStr == "1" ? true : wStr == "2" ? false : null;
 
     var filter = new FilterDTO
     {
-        GroupId = string.IsNullOrWhiteSpace(gStr) ? null : int.Parse(gStr),
-        TeacherId = string.IsNullOrWhiteSpace(tStr) ? null : int.Parse(tStr),
-        ClassroomId = string.IsNullOrWhiteSpace(cStr) ? null : int.Parse(cStr),
-        DisciplineId = string.IsNullOrWhiteSpace(dStr) ? null : int.Parse(dStr),
-        DepartmentId = string.IsNullOrWhiteSpace(depStr) ? null : int.Parse(depStr),
-        DayOfWeek = string.IsNullOrWhiteSpace(dayStr) ? null
-                        : (DayOfWeek)int.Parse(dayStr),
-        IsOddWeek = string.IsNullOrWhiteSpace(wStr) ? null
-                        : wStr.Trim().ToLower() == "odd"
+        GroupId = groupId,
+        TeacherId = teacherId,
+        ClassroomId = classroomId,
+        DisciplineId = disciplineId,
+        DepartmentId = departmentId,
+        DayOfWeek = day,
+        IsOddWeek = isOddWeek
     };
 
     var lessons = (await svc.GetScheduleAsync(filter)).ToList();
@@ -291,14 +465,16 @@ static async Task DoGetSchedule(IScheduleService svc)
 
 static async Task DoGetByGroup(IScheduleService svc)
 {
-    Console.Write("  ID групи: "); var id = int.Parse(Console.ReadLine()!);
-    PrintLessonsTable((await svc.GetByGroupAsync(id)).ToList());
+    var id = await PickGroup(svc);
+    if (id == null) return;
+    PrintLessonsTable((await svc.GetByGroupAsync(id.Value)).ToList());
 }
 
 static async Task DoGetByTeacher(IScheduleService svc)
 {
-    Console.Write("  ID викладача: "); var id = int.Parse(Console.ReadLine()!);
-    PrintLessonsTable((await svc.GetByTeacherAsync(id)).ToList());
+    var id = await PickTeacher(svc);
+    if (id == null) return;
+    PrintLessonsTable((await svc.GetByTeacherAsync(id.Value)).ToList());
 }
 
 static async Task DoGetLessonById(IScheduleService svc)
@@ -308,38 +484,45 @@ static async Task DoGetLessonById(IScheduleService svc)
 }
 
 // ======== Editing of Schedule ========
-static CreateLessonDTO ReadLessonInput()
+static async Task<CreateLessonDTO?> ReadLessonInput(IScheduleService svc)
 {
     Console.WriteLine("  ─── Введіть дані заняття ───");
-    Console.Write("  День (0=Нд,1=Пн,2=Вт,3=Ср,4=Чт,5=Пт,6=Сб): ");
-    var day = (DayOfWeek)int.Parse(Console.ReadLine()!);
+
+    var day = PickDay();
+    if (day == null) return null;
 
     Console.Write("  Номер пари (1–8): ");
     var num = int.Parse(Console.ReadLine()!);
 
-    Console.Write("  Парний тиждень? (true/false): ");
-    var isEven = bool.Parse(Console.ReadLine()!);
+    Console.Write("  Тиждень (1=непарний, 2=парний): ");
+    var wStr = Console.ReadLine()?.Trim();
+    var isOddWeek = wStr == "1";
 
-    Console.Write("  ID дисципліни: "); var discId = int.Parse(Console.ReadLine()!);
-    Console.Write("  ID викладача: "); var teachId = int.Parse(Console.ReadLine()!);
-    Console.Write("  ID групи: "); var groupId = int.Parse(Console.ReadLine()!);
-    Console.Write("  ID аудиторії: "); var roomId = int.Parse(Console.ReadLine()!);
+    var discId = await PickDiscipline(svc);
+    if (discId == null) return null;
+    var teachId = await PickTeacher(svc);
+    if (teachId == null) return null;
+    var groupId = await PickGroup(svc);
+    if (groupId == null) return null;
+    var roomId = await PickClassroom(svc);
+    if (roomId == null) return null;
 
     return new CreateLessonDTO
     {
-        DayOfWeek = day,
+        DayOfWeek = day.Value,
         LessonNumber = num,
-        IsOddWeek = !isEven,   // IsOddWeek=true означає непарний
-        DisciplineId = discId,
-        TeacherId = teachId,
-        GroupId = groupId,
-        ClassroomId = roomId
+        IsOddWeek = isOddWeek,
+        DisciplineId = discId.Value,
+        TeacherId = teachId.Value,
+        GroupId = groupId.Value,
+        ClassroomId = roomId.Value
     };
 }
 
 static async Task DoAddLesson(IScheduleService svc)
 {
-    var dto = ReadLessonInput();
+    var dto = await ReadLessonInput(svc);
+    if (dto == null) return;
     var created = await svc.AddLessonAsync(dto);
     Console.ForegroundColor = ConsoleColor.Green;
     Console.WriteLine($"  Заняття створено (ID: {created.Id})");
@@ -351,7 +534,8 @@ static async Task DoUpdateLesson(IScheduleService svc)
 {
     Console.Write("  ID заняття для оновлення: ");
     var id = int.Parse(Console.ReadLine()!);
-    var dto = ReadLessonInput();
+    var dto = await ReadLessonInput(svc);
+    if (dto == null) return;
     var updated = await svc.UpdateLessonAsync(id, dto);
     Console.ForegroundColor = ConsoleColor.Green;
     Console.WriteLine("  Заняття оновлено:");
@@ -423,8 +607,9 @@ static async Task DoGetDepartments(IScheduleService svc)
 static async Task DoAddGroup(IScheduleService svc)
 {
     Console.Write("  Назва групи: "); var name = Console.ReadLine()!;
-    Console.Write("  ID кафедри: "); var depId = int.Parse(Console.ReadLine()!);
-    var g = await svc.AddGroupAsync(new CreateGroupDTO { Name = name, DepartmentId = depId });
+    var depId = await PickDepartment(svc);
+    if (depId == null) return;
+    var g = await svc.AddGroupAsync(new CreateGroupDTO { Name = name, DepartmentId = depId.Value });
     Console.WriteLine($"  Групу створено: [{g.Id}] {g.Name} ({g.DepartmentName})");
 }
 
@@ -505,35 +690,69 @@ static void PrintLessonsTable(List<LessonDTO> lessons)
 
 static void SeedData(ScheduleContext ctx)
 {
+    var hash = BCrypt.Net.BCrypt.HashPassword("password");
+
+    // ── Users: 2 per role ──
+    ctx.Users.AddRange(
+        new Dal.User { Id = 1,  Username = "admin1",      Email = "admin1",      PasswordHash = hash, Role = Dal.UserRole.Administrator },
+        new Dal.User { Id = 2,  Username = "admin2",      Email = "admin2",      PasswordHash = hash, Role = Dal.UserRole.Administrator },
+        new Dal.User { Id = 3,  Username = "editor1",     Email = "editor1",     PasswordHash = hash, Role = Dal.UserRole.Editor },
+        new Dal.User { Id = 4,  Username = "editor2",     Email = "editor2",     PasswordHash = hash, Role = Dal.UserRole.Editor },
+        new Dal.User { Id = 5,  Username = "management1", Email = "management1", PasswordHash = hash, Role = Dal.UserRole.ManagementStaff },
+        new Dal.User { Id = 6,  Username = "management2", Email = "management2", PasswordHash = hash, Role = Dal.UserRole.ManagementStaff },
+        new Dal.User { Id = 7,  Username = "teacher1",    Email = "teacher1",    PasswordHash = hash, Role = Dal.UserRole.Teacher },
+        new Dal.User { Id = 8,  Username = "teacher2",    Email = "teacher2",    PasswordHash = hash, Role = Dal.UserRole.Teacher },
+        new Dal.User { Id = 9,  Username = "student1",    Email = "student1",    PasswordHash = hash, Role = Dal.UserRole.Student },
+        new Dal.User { Id = 10, Username = "student2",    Email = "student2",    PasswordHash = hash, Role = Dal.UserRole.Student }
+    );
+
+    // ── Departments ──
     var dept1 = new Dal.Department { Id = 1, Name = "Комп'ютерних наук" };
     var dept2 = new Dal.Department { Id = 2, Name = "Математики" };
-    ctx.Departments.AddRange(dept1, dept2);
+    var dept3 = new Dal.Department { Id = 3, Name = "Фізики" };
+    ctx.Departments.AddRange(dept1, dept2, dept3);
 
-    var teacher1 = new Dal.Teacher { Id = 1, FirstName = "Іван", LastName = "Петренко", Patronymic = "Олексійович", Email = "petrenkoio@univ.ua", DepartmentId = 1 };
-    var teacher2 = new Dal.Teacher { Id = 2, FirstName = "Марія", LastName = "Шевченко", Patronymic = "Василівна", Email = "shevchenko@univ.ua", DepartmentId = 2 };
-    ctx.Teachers.AddRange(teacher1, teacher2);
+    // ── Teachers (linked to teacher users) ──
+    var teacher1 = new Dal.Teacher { Id = 1, FirstName = "Іван",  LastName = "Петренко",  Patronymic = "Олексійович", Email = "teacher1", DepartmentId = 1, UserId = 7 };
+    var teacher2 = new Dal.Teacher { Id = 2, FirstName = "Марія", LastName = "Шевченко",  Patronymic = "Василівна",   Email = "teacher2", DepartmentId = 2, UserId = 8 };
+    var teacher3 = new Dal.Teacher { Id = 3, FirstName = "Олег",  LastName = "Коваленко", Patronymic = "Ігорович",    Email = "kovalenko@univ.ua", DepartmentId = 1 };
+    ctx.Teachers.AddRange(teacher1, teacher2, teacher3);
 
+    // ── Groups ──
     var group1 = new Dal.Group { Id = 1, Name = "КН-21", DepartmentId = 1 };
     var group2 = new Dal.Group { Id = 2, Name = "МТ-11", DepartmentId = 2 };
     ctx.Groups.AddRange(group1, group2);
 
+    // ── Disciplines ──
     var disc1 = new Dal.Discipline { Id = 1, Name = "Програмування" };
     var disc2 = new Dal.Discipline { Id = 2, Name = "Лінійна алгебра" };
     var disc3 = new Dal.Discipline { Id = 3, Name = "Бази даних" };
-    ctx.Disciplines.AddRange(disc1, disc2, disc3);
+    var disc4 = new Dal.Discipline { Id = 4, Name = "Операційні системи" };
+    ctx.Disciplines.AddRange(disc1, disc2, disc3, disc4);
 
+    // ── Classrooms ──
     var room1 = new Dal.Classroom { Id = 1, Number = "301", Building = "Корпус А", Capacity = 30 };
     var room2 = new Dal.Classroom { Id = 2, Number = "105", Building = "Корпус Б", Capacity = 50 };
-    ctx.Classrooms.AddRange(room1, room2);
+    var room3 = new Dal.Classroom { Id = 3, Number = "210", Building = "Корпус А", Capacity = 25 };
+    ctx.Classrooms.AddRange(room1, room2, room3);
 
+    // ── Lessons ──
     ctx.Lessons.AddRange(
-        new Dal.Lesson { Id = 1, DayOfWeek = DayOfWeek.Monday,    LessonNumber = 1, IsOddWeek = true,  DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
-        new Dal.Lesson { Id = 2, DayOfWeek = DayOfWeek.Monday,    LessonNumber = 2, IsOddWeek = true,  DisciplineId = 3, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
-        new Dal.Lesson { Id = 3, DayOfWeek = DayOfWeek.Tuesday,   LessonNumber = 1, IsOddWeek = false, DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 2 },
-        new Dal.Lesson { Id = 4, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 1, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
-        new Dal.Lesson { Id = 5, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 2, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
-        new Dal.Lesson { Id = 6, DayOfWeek = DayOfWeek.Thursday,  LessonNumber = 1, IsOddWeek = false, DisciplineId = 2, TeacherId = 2, GroupId = 1, ClassroomId = 1 }
+        new Dal.Lesson { Id = 1,  DayOfWeek = DayOfWeek.Monday,    LessonNumber = 1, IsOddWeek = true,  DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
+        new Dal.Lesson { Id = 2,  DayOfWeek = DayOfWeek.Monday,    LessonNumber = 2, IsOddWeek = true,  DisciplineId = 3, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
+        new Dal.Lesson { Id = 3,  DayOfWeek = DayOfWeek.Tuesday,   LessonNumber = 1, IsOddWeek = false, DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 2 },
+        new Dal.Lesson { Id = 4,  DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 1, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
+        new Dal.Lesson { Id = 5,  DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 2, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
+        new Dal.Lesson { Id = 6,  DayOfWeek = DayOfWeek.Thursday,  LessonNumber = 1, IsOddWeek = false, DisciplineId = 2, TeacherId = 2, GroupId = 1, ClassroomId = 1 },
+        new Dal.Lesson { Id = 7,  DayOfWeek = DayOfWeek.Monday,    LessonNumber = 3, IsOddWeek = true,  DisciplineId = 4, TeacherId = 3, GroupId = 1, ClassroomId = 3 },
+        new Dal.Lesson { Id = 8,  DayOfWeek = DayOfWeek.Tuesday,   LessonNumber = 2, IsOddWeek = true,  DisciplineId = 4, TeacherId = 3, GroupId = 2, ClassroomId = 3 },
+        new Dal.Lesson { Id = 9,  DayOfWeek = DayOfWeek.Friday,    LessonNumber = 1, IsOddWeek = false, DisciplineId = 3, TeacherId = 1, GroupId = 2, ClassroomId = 1 },
+        new Dal.Lesson { Id = 10, DayOfWeek = DayOfWeek.Friday,    LessonNumber = 2, IsOddWeek = false, DisciplineId = 1, TeacherId = 3, GroupId = 1, ClassroomId = 2 }
     );
 
     ctx.SaveChanges();
+
+    Console.ForegroundColor = ConsoleColor.Green;
+    Console.WriteLine("  Seed: 10 users, 3 departments, 3 teachers, 2 groups, 4 disciplines, 3 classrooms, 10 lessons");
+    Console.ResetColor();
 }

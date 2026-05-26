@@ -5,6 +5,7 @@ using Schedule.BLL.DTO;
 using Schedule.BLL.Exceptions;
 using Schedule.BLL.Mapping;
 using Schedule.BLL.Services;
+using Schedule.BLL.Services.Interfaces;
 using Schedule.DAL.Entities;
 using Schedule.DAL.Repositories.Interfaces;
 
@@ -34,7 +35,10 @@ public class ScheduleServiceTests
             LoggerFactory.Create(_ => { }))
             .CreateMapper();
 
-        _svc = new ScheduleService(_uow.Object, _mapper);
+        var ctx = new CurrentUserContext();
+        ctx.SetUser(new UserDTO { Id = 1, Username = "admin", Email = "admin", Role = BLL.DTO.UserRole.Administrator });
+
+        _svc = new ScheduleService(_uow.Object, _mapper, ctx);
     }
 
     [Fact]
