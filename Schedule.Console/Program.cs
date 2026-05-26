@@ -25,7 +25,7 @@ else
 using var context = new ScheduleContext(dbOptions.Options);
 if (usePersistent)
     context.Database.EnsureCreated();
-else
+if (!context.Users.Any())
     SeedData(context);
 
 // ── Services ──
@@ -42,9 +42,10 @@ var jwtSettings = Options.Create(new JwtSettings
     Audience = "Console.User"
 });
 
+var currentUserContext = new CurrentUserContext();
 IUserService userService = new UserService(uow, mapper, jwtSettings);
-IStatisticsService statsService = new StatisticsService(uow);
-IScheduleService scheduleService = new ScheduleService(uow, mapper);
+IStatisticsService statsService = new StatisticsService(uow, currentUserContext);
+IScheduleService scheduleService = new ScheduleService(uow, mapper, currentUserContext);
 
 string? savedToken = null;
 
@@ -94,7 +95,7 @@ while (true)
         switch (choice)
         {
             case "1": await DoRegister(userService); break;
-            case "2": savedToken = await DoLogin(userService); break;
+            case "2": savedToken = await DoLogin(userService, currentUserContext); break;
             case "3": await DoGetById(userService); break;
             case "4": await DoGetAll(userService); break;
             case "5": await DoChangeRole(userService); break;
@@ -152,16 +153,21 @@ static async Task DoRegister(IUserService svc)
     PrintUser(result);
 }
 
-static async Task<string?> DoLogin(IUserService svc)
+static async Task<string?> DoLogin(IUserService svc, ICurrentUserContext ctx)
 {
     Console.Write("  Email: "); var email = Console.ReadLine()!;
     Console.Write("  Password: "); var pass = Console.ReadLine()!;
 
     var token = await svc.LoginAsync(new LoginDTO { Email = email, Password = pass });
 
+    // Set current user context from the token
+    var user = svc.ValidateToken(token.Token);
+    if (user != null)
+        ctx.SetUser(user);
+
     Console.ForegroundColor = ConsoleColor.Green;
+    Console.WriteLine($"  Logged in as: {user?.Username} ({user?.Role})");
     Console.WriteLine($"  Token saved! Expires: {token.Expiry:yyyy-MM-dd HH:mm:ss}");
-    Console.WriteLine($"  JWT: {token.Token[..60]}...");
     Console.ResetColor();
     return token.Token;
 }
@@ -519,35 +525,69 @@ static void PrintLessonsTable(List<LessonDTO> lessons)
 
 static void SeedData(ScheduleContext ctx)
 {
+    var hash = BCrypt.Net.BCrypt.HashPassword("password");
+
+    // ── Users: 2 per role ──
+    ctx.Users.AddRange(
+        new Dal.User { Id = 1,  Username = "admin1",      Email = "admin1",      PasswordHash = hash, Role = Dal.UserRole.Administrator },
+        new Dal.User { Id = 2,  Username = "admin2",      Email = "admin2",      PasswordHash = hash, Role = Dal.UserRole.Administrator },
+        new Dal.User { Id = 3,  Username = "editor1",     Email = "editor1",     PasswordHash = hash, Role = Dal.UserRole.Editor },
+        new Dal.User { Id = 4,  Username = "editor2",     Email = "editor2",     PasswordHash = hash, Role = Dal.UserRole.Editor },
+        new Dal.User { Id = 5,  Username = "management1", Email = "management1", PasswordHash = hash, Role = Dal.UserRole.ManagementStaff },
+        new Dal.User { Id = 6,  Username = "management2", Email = "management2", PasswordHash = hash, Role = Dal.UserRole.ManagementStaff },
+        new Dal.User { Id = 7,  Username = "teacher1",    Email = "teacher1",    PasswordHash = hash, Role = Dal.UserRole.Teacher },
+        new Dal.User { Id = 8,  Username = "teacher2",    Email = "teacher2",    PasswordHash = hash, Role = Dal.UserRole.Teacher },
+        new Dal.User { Id = 9,  Username = "student1",    Email = "student1",    PasswordHash = hash, Role = Dal.UserRole.Student },
+        new Dal.User { Id = 10, Username = "student2",    Email = "student2",    PasswordHash = hash, Role = Dal.UserRole.Student }
+    );
+
+    // ── Departments ──
     var dept1 = new Dal.Department { Id = 1, Name = "Комп'ютерних наук" };
     var dept2 = new Dal.Department { Id = 2, Name = "Математики" };
-    ctx.Departments.AddRange(dept1, dept2);
+    var dept3 = new Dal.Department { Id = 3, Name = "Фізики" };
+    ctx.Departments.AddRange(dept1, dept2, dept3);
 
-    var teacher1 = new Dal.Teacher { Id = 1, FirstName = "Іван", LastName = "Петренко", Patronymic = "Олексійович", Email = "petrenkoio@univ.ua", DepartmentId = 1 };
-    var teacher2 = new Dal.Teacher { Id = 2, FirstName = "Марія", LastName = "Шевченко", Patronymic = "Василівна", Email = "shevchenko@univ.ua", DepartmentId = 2 };
-    ctx.Teachers.AddRange(teacher1, teacher2);
+    // ── Teachers (linked to teacher users) ──
+    var teacher1 = new Dal.Teacher { Id = 1, FirstName = "Іван",  LastName = "Петренко",  Patronymic = "Олексійович", Email = "teacher1", DepartmentId = 1, UserId = 7 };
+    var teacher2 = new Dal.Teacher { Id = 2, FirstName = "Марія", LastName = "Шевченко",  Patronymic = "Василівна",   Email = "teacher2", DepartmentId = 2, UserId = 8 };
+    var teacher3 = new Dal.Teacher { Id = 3, FirstName = "Олег",  LastName = "Коваленко", Patronymic = "Ігорович",    Email = "kovalenko@univ.ua", DepartmentId = 1 };
+    ctx.Teachers.AddRange(teacher1, teacher2, teacher3);
 
+    // ── Groups ──
     var group1 = new Dal.Group { Id = 1, Name = "КН-21", DepartmentId = 1 };
     var group2 = new Dal.Group { Id = 2, Name = "МТ-11", DepartmentId = 2 };
     ctx.Groups.AddRange(group1, group2);
 
+    // ── Disciplines ──
     var disc1 = new Dal.Discipline { Id = 1, Name = "Програмування" };
     var disc2 = new Dal.Discipline { Id = 2, Name = "Лінійна алгебра" };
     var disc3 = new Dal.Discipline { Id = 3, Name = "Бази даних" };
-    ctx.Disciplines.AddRange(disc1, disc2, disc3);
+    var disc4 = new Dal.Discipline { Id = 4, Name = "Операційні системи" };
+    ctx.Disciplines.AddRange(disc1, disc2, disc3, disc4);
 
+    // ── Classrooms ──
     var room1 = new Dal.Classroom { Id = 1, Number = "301", Building = "Корпус А", Capacity = 30 };
     var room2 = new Dal.Classroom { Id = 2, Number = "105", Building = "Корпус Б", Capacity = 50 };
-    ctx.Classrooms.AddRange(room1, room2);
+    var room3 = new Dal.Classroom { Id = 3, Number = "210", Building = "Корпус А", Capacity = 25 };
+    ctx.Classrooms.AddRange(room1, room2, room3);
 
+    // ── Lessons ──
     ctx.Lessons.AddRange(
-        new Dal.Lesson { Id = 1, DayOfWeek = DayOfWeek.Monday, LessonNumber = 1, IsOddWeek = true, DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
-        new Dal.Lesson { Id = 2, DayOfWeek = DayOfWeek.Monday, LessonNumber = 2, IsOddWeek = true, DisciplineId = 3, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
-        new Dal.Lesson { Id = 3, DayOfWeek = DayOfWeek.Tuesday, LessonNumber = 1, IsOddWeek = false, DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 2 },
-        new Dal.Lesson { Id = 4, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 1, IsOddWeek = true, DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
-        new Dal.Lesson { Id = 5, DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 2, IsOddWeek = true, DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
-        new Dal.Lesson { Id = 6, DayOfWeek = DayOfWeek.Thursday, LessonNumber = 1, IsOddWeek = false, DisciplineId = 2, TeacherId = 2, GroupId = 1, ClassroomId = 1 }
+        new Dal.Lesson { Id = 1,  DayOfWeek = DayOfWeek.Monday,    LessonNumber = 1, IsOddWeek = true,  DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
+        new Dal.Lesson { Id = 2,  DayOfWeek = DayOfWeek.Monday,    LessonNumber = 2, IsOddWeek = true,  DisciplineId = 3, TeacherId = 1, GroupId = 1, ClassroomId = 1 },
+        new Dal.Lesson { Id = 3,  DayOfWeek = DayOfWeek.Tuesday,   LessonNumber = 1, IsOddWeek = false, DisciplineId = 1, TeacherId = 1, GroupId = 1, ClassroomId = 2 },
+        new Dal.Lesson { Id = 4,  DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 1, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
+        new Dal.Lesson { Id = 5,  DayOfWeek = DayOfWeek.Wednesday, LessonNumber = 2, IsOddWeek = true,  DisciplineId = 2, TeacherId = 2, GroupId = 2, ClassroomId = 2 },
+        new Dal.Lesson { Id = 6,  DayOfWeek = DayOfWeek.Thursday,  LessonNumber = 1, IsOddWeek = false, DisciplineId = 2, TeacherId = 2, GroupId = 1, ClassroomId = 1 },
+        new Dal.Lesson { Id = 7,  DayOfWeek = DayOfWeek.Monday,    LessonNumber = 3, IsOddWeek = true,  DisciplineId = 4, TeacherId = 3, GroupId = 1, ClassroomId = 3 },
+        new Dal.Lesson { Id = 8,  DayOfWeek = DayOfWeek.Tuesday,   LessonNumber = 2, IsOddWeek = true,  DisciplineId = 4, TeacherId = 3, GroupId = 2, ClassroomId = 3 },
+        new Dal.Lesson { Id = 9,  DayOfWeek = DayOfWeek.Friday,    LessonNumber = 1, IsOddWeek = false, DisciplineId = 3, TeacherId = 1, GroupId = 2, ClassroomId = 1 },
+        new Dal.Lesson { Id = 10, DayOfWeek = DayOfWeek.Friday,    LessonNumber = 2, IsOddWeek = false, DisciplineId = 1, TeacherId = 3, GroupId = 1, ClassroomId = 2 }
     );
 
     ctx.SaveChanges();
+
+    Console.ForegroundColor = ConsoleColor.Green;
+    Console.WriteLine("  Seed: 10 users, 3 departments, 3 teachers, 2 groups, 4 disciplines, 3 classrooms, 10 lessons");
+    Console.ResetColor();
 }

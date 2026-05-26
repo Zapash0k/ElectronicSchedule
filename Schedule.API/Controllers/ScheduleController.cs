@@ -89,7 +89,7 @@ public class ScheduleController : ControllerBase
     // ─── Довідникові дані ─────────────────────────────────────────────────────
 
     [HttpGet("teachers")]
-    [Authorize(Roles = "Administrator,ManagementStaff,Teacher")]
+    [Authorize(Roles = "Administrator,ManagementStaff,Editor")]
     public async Task<IActionResult> GetTeachers()
     {
         var teachers = await _scheduleService.GetAllTeachersAsync();

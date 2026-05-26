@@ -1,4 +1,5 @@
 using Schedule.BLL.DTO;
+using Schedule.BLL.Exceptions;
 using Schedule.BLL.Services.Interfaces;
 using Schedule.DAL.Repositories.Interfaces;
 
@@ -7,14 +8,25 @@ namespace Schedule.BLL.Services;
 public class StatisticsService : IStatisticsService
 {
     private readonly IUnitOfWork _uow;
+    private readonly ICurrentUserContext _currentUser;
 
-    public StatisticsService(IUnitOfWork uow)
+    public StatisticsService(IUnitOfWork uow, ICurrentUserContext currentUser)
     {
         _uow = uow;
+        _currentUser = currentUser;
+    }
+
+    private void RequireRole(params UserRole[] roles)
+    {
+        if (!_currentUser.IsAuthenticated)
+            throw new UnauthorizedException();
+        if (!roles.Contains(_currentUser.CurrentUser!.Role))
+            throw new ForbiddenException();
     }
 
     public async Task<StatisticsDTO> GetOverallAsync()
     {
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
         var lessons = await _uow.Lessons.GetAllAsync();
         var disciplines = await _uow.Disciplines.GetAllAsync();
         return BuildStatistics(lessons, disciplines);
@@ -22,6 +34,7 @@ public class StatisticsService : IStatisticsService
 
     public async Task<IEnumerable<NamedStatisticsDTO>> GetAllDepartmentsAsync()
     {
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
         var departments = await _uow.Departments.GetAllAsync();
         var teachers = await _uow.Teachers.GetAllAsync();
         var allLessons = await _uow.Lessons.GetAllAsync();
@@ -52,6 +65,7 @@ public class StatisticsService : IStatisticsService
 
     public async Task<IEnumerable<NamedStatisticsDTO>> GetAllTeachersAsync()
     {
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
         var teachers = await _uow.Teachers.GetAllAsync();
         var allLessons = await _uow.Lessons.GetAllAsync();
         var lessonsList = allLessons.ToList();
@@ -76,6 +90,7 @@ public class StatisticsService : IStatisticsService
 
     public async Task<IEnumerable<NamedStatisticsDTO>> GetAllGroupsAsync()
     {
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
         var groups = await _uow.Groups.GetAllAsync();
         var allLessons = await _uow.Lessons.GetAllAsync();
         var lessonsList = allLessons.ToList();
@@ -99,6 +114,7 @@ public class StatisticsService : IStatisticsService
 
     public async Task<IEnumerable<NamedStatisticsDTO>> GetAllDisciplinesAsync()
     {
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
         var disciplines = await _uow.Disciplines.GetAllAsync();
         var allLessons = await _uow.Lessons.GetAllAsync();
         var lessonsList = allLessons.ToList();
@@ -122,6 +138,7 @@ public class StatisticsService : IStatisticsService
 
     public async Task<(DayOfWeek Day, int LessonCount)> GetBusiestDayAsync()
     {
+        RequireRole(UserRole.Administrator, UserRole.ManagementStaff);
         var lessons = await _uow.Lessons.GetAllAsync();
 
         var busiest = lessons
