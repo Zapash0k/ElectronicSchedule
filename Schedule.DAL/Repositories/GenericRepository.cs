@@ -40,7 +40,18 @@ public class GenericRepository<T> : IRepository<T> where T : class
     {
         var entry = _context.Entry(entity);
         if (entry.State == EntityState.Detached)
+        {
+            var keyValue = entry.Property("Id").CurrentValue;
+            var tracked = _context.ChangeTracker.Entries<T>()
+                .FirstOrDefault(e => Equals(e.Property("Id").CurrentValue, keyValue));
+            if (tracked != null)
+            {
+                tracked.CurrentValues.SetValues(entity);
+                tracked.State = EntityState.Modified;
+                return;
+            }
             _dbSet.Attach(entity);
+        }
         entry.State = EntityState.Modified;
     }
 
