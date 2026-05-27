@@ -12,6 +12,7 @@ public class UserDTO
     public string? GroupName { get; set; }
 
     // Teacher info
+    public int? TeacherId { get; set; }
     public string? TeacherFullName { get; set; }
     public string? DepartmentName { get; set; }
 }

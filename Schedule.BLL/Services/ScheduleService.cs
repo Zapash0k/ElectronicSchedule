@@ -68,6 +68,10 @@ public class ScheduleService : IScheduleService
     public async Task<IEnumerable<LessonDTO>> GetByTeacherAsync(int teacherId)
     {
         RequireRole(UserRole.Administrator, UserRole.ManagementStaff, UserRole.Teacher);
+        // Teachers can only view their own schedule
+        if (_currentUser.CurrentUser!.Role == UserRole.Teacher
+            && _currentUser.CurrentUser.TeacherId != teacherId)
+            throw new ForbiddenException("Викладач може переглядати лише свій розклад.");
         var lessons = await _uow.Lessons.GetByTeacherAsync(teacherId);
         return _mapper.Map<IEnumerable<LessonDTO>>(lessons);
     }

@@ -47,9 +47,9 @@ public class UserController : ControllerBase
 
     [Authorize(Roles = "Administrator")]
     [HttpPut("api/users/{id}/role")]
-    public async Task<ActionResult<UserViewModel>> ChangeRole(int id, [FromBody] UserRole role)
+    public async Task<ActionResult<UserViewModel>> ChangeRole(int id, [FromBody] ChangeRoleDTO dto)
     {
-        var result = await _userService.ChangeRoleAsync(id, role);
+        var result = await _userService.ChangeRoleAsync(id, dto);
         return Ok(_mapper.Map<UserViewModel>(result));
     }
 }

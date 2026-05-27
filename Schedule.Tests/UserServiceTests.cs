@@ -194,7 +194,7 @@ public class UserServiceTests
         _users.Setup(r => r.GetByIdAsync(5)).ReturnsAsync((Dal.User?)null);
 
         await Assert.ThrowsAsync<NotFoundException>(
-            () => _svc.ChangeRoleAsync(5, UserRole.Administrator)); // BLL.UserRole
+            () => _svc.ChangeRoleAsync(5, new ChangeRoleDTO { Role = UserRole.Administrator }));
     }
 
     [Fact]
@@ -204,7 +204,7 @@ public class UserServiceTests
         _users.Setup(r => r.GetByIdAsync(1)).ReturnsAsync(user);
         _uow.Setup(u => u.SaveAsync()).ReturnsAsync(1);
 
-        var result = await _svc.ChangeRoleAsync(1, UserRole.Administrator); // BLL.UserRole
+        var result = await _svc.ChangeRoleAsync(1, new ChangeRoleDTO { Role = UserRole.Administrator });
 
         Assert.Equal(UserRole.Administrator, result.Role);
         _users.Verify(r => r.Update(user), Times.Once);

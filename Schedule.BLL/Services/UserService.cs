@@ -45,14 +45,36 @@ public class UserService : IUserService
             Email = dto.Email,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
             Role = (Dal.UserRole)dto.Role,
-            GroupId = dto.GroupId
+            GroupId = dto.Role == UserRole.Student ? dto.GroupId : null
         };
 
         await _uow.Users.AddAsync(user);
         await _uow.SaveAsync();
 
-        var created = await FindByIdWithIncludesAsync(user.Id);
-        return _mapper.Map<UserDTO>(created!);
+        // If registering as Teacher, create a Teacher entity linked to this user
+        if (dto.Role == UserRole.Teacher && dto.DepartmentId.HasValue)
+        {
+            var teacher = new Dal.Teacher
+            {
+                FirstName = dto.FirstName ?? dto.Username,
+                LastName = dto.LastName ?? string.Empty,
+                Patronymic = dto.Patronymic,
+                Email = dto.Email,
+                DepartmentId = dto.DepartmentId.Value,
+                UserId = user.Id
+            };
+            await _uow.Teachers.AddAsync(teacher);
+            await _uow.SaveAsync();
+        }
+
+// Try to return with includes; fall back to basic mapping
+        try
+        {
+            var created = await FindByIdWithIncludesAsync(user.Id);
+            if (created != null) return _mapper.Map<UserDTO>(created);
+        }
+        catch { }
+        return _mapper.Map<UserDTO>(user);
     }
 
     public async Task<TokenDTO> LoginAsync(LoginDTO dto)
@@ -87,15 +109,45 @@ public class UserService : IUserService
         await _uow.SaveAsync();
     }
 
-    public async Task<UserDTO> ChangeRoleAsync(int id, UserRole role)
+    public async Task<UserDTO> ChangeRoleAsync(int id, ChangeRoleDTO dto)
     {
         var user = await _uow.Users.GetByIdAsync(id)
             ?? throw new NotFoundException(nameof(Dal.User), id);
 
-        user.Role = (Dal.UserRole)role;
+        user.Role = (Dal.UserRole)dto.Role;
+        user.GroupId = dto.Role == UserRole.Student ? dto.GroupId : null;
+
         _uow.Users.Update(user);
+
+        // If changing to Teacher and no Teacher entity linked yet, create one
+        if (dto.Role == UserRole.Teacher && dto.DepartmentId.HasValue)
+        {
+            var existingTeachers = await _uow.Teachers.GetAllAsync();
+            var alreadyLinked = existingTeachers.Any(t => t.UserId == id);
+            if (!alreadyLinked)
+            {
+                var teacher = new Dal.Teacher
+                {
+                    FirstName = dto.FirstName ?? user.Username,
+                    LastName = dto.LastName ?? string.Empty,
+                    Patronymic = dto.Patronymic,
+                    Email = user.Email,
+                    DepartmentId = dto.DepartmentId.Value,
+                    UserId = id
+                };
+                await _uow.Teachers.AddAsync(teacher);
+            }
+        }
+
         await _uow.SaveAsync();
 
+        // Try to return with includes; fall back to basic mapping
+        try
+        {
+            var updated = await FindByIdWithIncludesAsync(id);
+            if (updated != null) return _mapper.Map<UserDTO>(updated);
+        }
+        catch { }
         return _mapper.Map<UserDTO>(user);
     }
 
@@ -172,6 +224,18 @@ public class UserService : IUserService
             Token = new JwtSecurityTokenHandler().WriteToken(token),
             Expiry = expiry
         };
+    }
+
+    public async Task<IEnumerable<GroupDTO>> GetGroupsForRegistrationAsync()
+    {
+        var groups = await _uow.Groups.GetAllAsync();
+        return _mapper.Map<IEnumerable<GroupDTO>>(groups);
+    }
+
+    public async Task<IEnumerable<DepartmentDTO>> GetDepartmentsForRegistrationAsync()
+    {
+        var departments = await _uow.Departments.GetAllAsync();
+        return _mapper.Map<IEnumerable<DepartmentDTO>>(departments);
     }
 
     private async Task<Dal.User?> FindByEmailAsync(string email)

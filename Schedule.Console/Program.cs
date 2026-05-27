@@ -150,7 +150,7 @@ while (true)
             await RunSubMenu("View Schedule", new (string, string, Func<Task>)[]
             {
                 ("1", "Schedule by group",    () => DoGetByGroup(scheduleService)),
-                ("2", "Schedule by teacher",  () => DoGetByTeacher(scheduleService)),
+                ("2", "Schedule by teacher",  () => DoGetByTeacher(scheduleService, currentUserContext)),
                 ("3", "Schedule with filters", () => DoGetSchedule(scheduleService)),
                 ("4", "Lesson by ID",         () => DoGetLessonById(scheduleService)),
             });
@@ -316,16 +316,40 @@ static async Task DoRegister(IUserService svc)
     Console.Write("  Username: "); var name = Console.ReadLine()!;
     Console.Write("  Email: "); var email = Console.ReadLine()!;
     Console.Write("  Password: "); var pass = Console.ReadLine()!;
-    Console.Write("  Role (Administrator/Editor/Teacher/Student): "); var roleStr = Console.ReadLine()!;
-    Enum.TryParse<UserRole>(roleStr, true, out var role);
+    var role = PickRole();
+    if (role == null) return;
 
-    var result = await svc.RegisterAsync(new RegisterDTO
+    var dto = new RegisterDTO
     {
         Username = name,
         Email = email,
         Password = pass,
-        Role = role
-    });
+        Role = role.Value
+    };
+
+    // Teacher — collect teacher info
+    if (role == UserRole.Teacher)
+    {
+        Console.Write("  Прізвище: "); dto.LastName = Console.ReadLine()!;
+        Console.Write("  Ім'я: "); dto.FirstName = Console.ReadLine()!;
+        Console.Write("  По батькові (Enter — пропустити): "); dto.Patronymic = Console.ReadLine();
+        if (string.IsNullOrWhiteSpace(dto.Patronymic)) dto.Patronymic = null;
+        var depts = (await svc.GetDepartmentsForRegistrationAsync()).ToList();
+        var depId = PickFromList(depts, d => d.Id, d => d.Name, "Кафедри");
+        if (depId == null) return;
+        dto.DepartmentId = depId.Value;
+    }
+
+    // Student — pick group
+    if (role == UserRole.Student)
+    {
+        var groups = (await svc.GetGroupsForRegistrationAsync()).ToList();
+        var groupId = PickFromList(groups, g => g.Id, g => $"{g.Name} ({g.DepartmentName})", "Групи");
+        if (groupId == null) return;
+        dto.GroupId = groupId.Value;
+    }
+
+    var result = await svc.RegisterAsync(dto);
     PrintUser(result);
 }
 
@@ -371,7 +395,31 @@ static async Task DoChangeRole(IUserService svc)
     var role = PickRole();
     if (role == null) return;
 
-    var result = await svc.ChangeRoleAsync(id.Value, role.Value);
+    var dto = new ChangeRoleDTO { Role = role.Value };
+
+    // Teacher — collect teacher info
+    if (role == UserRole.Teacher)
+    {
+        Console.Write("  Прізвище: "); dto.LastName = Console.ReadLine()!;
+        Console.Write("  Ім'я: "); dto.FirstName = Console.ReadLine()!;
+        Console.Write("  По батькові (Enter — пропустити): "); dto.Patronymic = Console.ReadLine();
+        if (string.IsNullOrWhiteSpace(dto.Patronymic)) dto.Patronymic = null;
+        var depts = (await svc.GetDepartmentsForRegistrationAsync()).ToList();
+        var depId = PickFromList(depts, d => d.Id, d => d.Name, "Кафедри");
+        if (depId == null) return;
+        dto.DepartmentId = depId.Value;
+    }
+
+    // Student — pick group
+    if (role == UserRole.Student)
+    {
+        var groups = (await svc.GetGroupsForRegistrationAsync()).ToList();
+        var groupId = PickFromList(groups, g => g.Id, g => $"{g.Name} ({g.DepartmentName})", "Групи");
+        if (groupId == null) return;
+        dto.GroupId = groupId.Value;
+    }
+
+    var result = await svc.ChangeRoleAsync(id.Value, dto);
     Console.WriteLine($"  Updated:");
     PrintUser(result);
 }
@@ -497,8 +545,17 @@ static async Task DoGetByGroup(IScheduleService svc)
     PrintLessonsTable((await svc.GetByGroupAsync(id.Value)).ToList());
 }
 
-static async Task DoGetByTeacher(IScheduleService svc)
+static async Task DoGetByTeacher(IScheduleService svc, ICurrentUserContext ctx)
 {
+    // Teachers automatically see their own schedule
+    if (ctx.CurrentUser?.Role == UserRole.Teacher)
+    {
+        var tid = ctx.CurrentUser.TeacherId;
+        if (tid == null) { Console.WriteLine("  Ваш акаунт не прив'язаний до викладача."); return; }
+        Console.WriteLine($"  Розклад для: {ctx.CurrentUser.TeacherFullName}");
+        PrintLessonsTable((await svc.GetByTeacherAsync(tid.Value)).ToList());
+        return;
+    }
     var id = await PickTeacher(svc);
     if (id == null) return;
     PrintLessonsTable((await svc.GetByTeacherAsync(id.Value)).ToList());

@@ -39,6 +39,8 @@ public class ScheduleMappingProfile : Profile
         CreateMap<User, UserDTO>()
             .ForMember(dto => dto.GroupName,
                 opt => opt.MapFrom(u => u.Group != null ? u.Group.Name : null))
+            .ForMember(dto => dto.TeacherId,
+                opt => opt.MapFrom(u => u.Teacher != null ? u.Teacher.Id : (int?)null))
             .ForMember(dto => dto.TeacherFullName,
                 opt => opt.MapFrom(u => u.Teacher != null
                     ? $"{u.Teacher.LastName} {u.Teacher.FirstName} {u.Teacher.Patronymic}".Trim()
