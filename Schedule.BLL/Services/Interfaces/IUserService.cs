@@ -9,7 +9,11 @@ public interface IUserService
     Task<UserDTO?> GetByIdAsync(int id);
     Task<IEnumerable<UserDTO>> GetAllAsync();
     Task DeleteAsync(int id);
-    Task<UserDTO> ChangeRoleAsync(int id, UserRole role);
+    Task<UserDTO> ChangeRoleAsync(int id, ChangeRoleDTO dto);
     Task<UserDTO?> GetByEmailAsync(string email);
     UserDTO? ValidateToken(string token);
+
+    // For registration/role change — no auth required
+    Task<IEnumerable<GroupDTO>> GetGroupsForRegistrationAsync();
+    Task<IEnumerable<DepartmentDTO>> GetDepartmentsForRegistrationAsync();
 }
