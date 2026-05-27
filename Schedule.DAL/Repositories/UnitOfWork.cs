@@ -42,6 +42,8 @@ public class UnitOfWork : IUnitOfWork
     public IRepository<User> Users =>
         _users ??= new GenericRepository<User>(_context);
 
+    public ScheduleContext GetContext() => _context;
+
     public async Task<int> SaveAsync()
     {
         return await _context.SaveChangesAsync();

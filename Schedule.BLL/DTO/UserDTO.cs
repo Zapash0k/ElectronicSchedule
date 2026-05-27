@@ -6,4 +6,12 @@ public class UserDTO
     public string Username { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public UserRole Role { get; set; }
+
+    // Student info
+    public int? GroupId { get; set; }
+    public string? GroupName { get; set; }
+
+    // Teacher info
+    public string? TeacherFullName { get; set; }
+    public string? DepartmentName { get; set; }
 }

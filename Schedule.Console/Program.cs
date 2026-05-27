@@ -121,10 +121,11 @@ while (true)
         case "1":
             await RunSubMenu("Auth", new (string, string, Func<Task>)[]
             {
-                ("1", "Login",    async () => savedToken = await DoLogin(userService, currentUserContext)),
-                ("2", "Register", () => DoRegister(userService)),
-                ("3", "Logout",   () => { currentUserContext.Clear(); savedToken = null;
-                                          Console.WriteLine("  Logged out."); return Task.CompletedTask; }),
+                ("1", "Login",      async () => savedToken = await DoLogin(userService, currentUserContext)),
+                ("2", "Register",   () => DoRegister(userService)),
+                ("3", "My Profile", () => { DoMyProfile(currentUserContext); return Task.CompletedTask; }),
+                ("4", "Logout",     () => { currentUserContext.Clear(); savedToken = null;
+                                            Console.WriteLine("  Logged out."); return Task.CompletedTask; }),
             });
             break;
 
@@ -284,6 +285,32 @@ static int? PickUser(IList<UserDTO> users)
 
 // ─────────── Handlers ───────────
 
+static void DoMyProfile(ICurrentUserContext ctx)
+{
+    if (!ctx.IsAuthenticated)
+    {
+        Console.WriteLine("  Ви не увійшли в систему.");
+        return;
+    }
+    var u = ctx.CurrentUser!;
+    Console.WriteLine("  ┌─ Мій профіль ──────────────────────");
+    Console.WriteLine($"  │  ID:       {u.Id}");
+    Console.WriteLine($"  │  Ім'я:     {u.Username}");
+    Console.WriteLine($"  │  Email:    {u.Email}");
+    Console.WriteLine($"  │  Роль:     {u.Role}");
+    if (u.Role == UserRole.Teacher && u.TeacherFullName != null)
+    {
+        Console.WriteLine($"  │  Викладач: {u.TeacherFullName}");
+        if (u.DepartmentName != null)
+            Console.WriteLine($"  │  Кафедра:  {u.DepartmentName}");
+    }
+    if (u.Role == UserRole.Student && u.GroupName != null)
+    {
+        Console.WriteLine($"  │  Група:    {u.GroupName}");
+    }
+    Console.WriteLine("  └────────────────────────────────────");
+}
+
 static async Task DoRegister(IUserService svc)
 {
     Console.Write("  Username: "); var name = Console.ReadLine()!;
@@ -309,8 +336,8 @@ static async Task<string?> DoLogin(IUserService svc, ICurrentUserContext ctx)
 
     var token = await svc.LoginAsync(new LoginDTO { Email = email, Password = pass });
 
-    // Set current user context from the token
-    var user = svc.ValidateToken(token.Token);
+    // Fetch full user from DB (with Teacher/Group info)
+    var user = await svc.GetByEmailAsync(email);
     if (user != null)
         ctx.SetUser(user);
 
@@ -702,8 +729,8 @@ static void SeedData(ScheduleContext ctx)
         new Dal.User { Id = 6,  Username = "management2", Email = "management2", PasswordHash = hash, Role = Dal.UserRole.ManagementStaff },
         new Dal.User { Id = 7,  Username = "teacher1",    Email = "teacher1",    PasswordHash = hash, Role = Dal.UserRole.Teacher },
         new Dal.User { Id = 8,  Username = "teacher2",    Email = "teacher2",    PasswordHash = hash, Role = Dal.UserRole.Teacher },
-        new Dal.User { Id = 9,  Username = "student1",    Email = "student1",    PasswordHash = hash, Role = Dal.UserRole.Student },
-        new Dal.User { Id = 10, Username = "student2",    Email = "student2",    PasswordHash = hash, Role = Dal.UserRole.Student }
+        new Dal.User { Id = 9,  Username = "student1",    Email = "student1",    PasswordHash = hash, Role = Dal.UserRole.Student, GroupId = 1 },
+        new Dal.User { Id = 10, Username = "student2",    Email = "student2",    PasswordHash = hash, Role = Dal.UserRole.Student, GroupId = 2 }
     );
 
     // ── Departments ──

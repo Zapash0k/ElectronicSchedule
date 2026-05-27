@@ -36,7 +36,17 @@ public class ScheduleMappingProfile : Profile
                 opt => opt.MapFrom(t => t.Department != null ? t.Department.Name : string.Empty));
 
         // User => UserDTO
-        CreateMap<User, UserDTO>();
+        CreateMap<User, UserDTO>()
+            .ForMember(dto => dto.GroupName,
+                opt => opt.MapFrom(u => u.Group != null ? u.Group.Name : null))
+            .ForMember(dto => dto.TeacherFullName,
+                opt => opt.MapFrom(u => u.Teacher != null
+                    ? $"{u.Teacher.LastName} {u.Teacher.FirstName} {u.Teacher.Patronymic}".Trim()
+                    : null))
+            .ForMember(dto => dto.DepartmentName,
+                opt => opt.MapFrom(u => u.Teacher != null && u.Teacher.Department != null
+                    ? u.Teacher.Department.Name
+                    : null));
 
         // Group => GroupDTO
         CreateMap<Group, GroupDTO>()

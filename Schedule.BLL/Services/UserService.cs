@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using AutoMapper;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Schedule.BLL.DTO;
@@ -43,13 +44,15 @@ public class UserService : IUserService
             Username = dto.Username,
             Email = dto.Email,
             PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
-            Role = (Dal.UserRole)dto.Role
+            Role = (Dal.UserRole)dto.Role,
+            GroupId = dto.GroupId
         };
 
         await _uow.Users.AddAsync(user);
         await _uow.SaveAsync();
 
-        return _mapper.Map<UserDTO>(user);
+        var created = await FindByIdWithIncludesAsync(user.Id);
+        return _mapper.Map<UserDTO>(created!);
     }
 
     public async Task<TokenDTO> LoginAsync(LoginDTO dto)
@@ -65,13 +68,13 @@ public class UserService : IUserService
 
     public async Task<UserDTO?> GetByIdAsync(int id)
     {
-        var user = await _uow.Users.GetByIdAsync(id);
+        var user = await FindByIdWithIncludesAsync(id);
         return user == null ? null : _mapper.Map<UserDTO>(user);
     }
 
     public async Task<IEnumerable<UserDTO>> GetAllAsync()
     {
-        var users = await _uow.Users.GetAllAsync();
+        var users = await GetAllWithIncludesAsync();
         return _mapper.Map<IEnumerable<UserDTO>>(users);
     }
 
@@ -173,8 +176,30 @@ public class UserService : IUserService
 
     private async Task<Dal.User?> FindByEmailAsync(string email)
     {
-        var users = await _uow.Users.GetAllAsync();
+        var users = await GetAllWithIncludesAsync();
         return users.FirstOrDefault(u =>
             u.Email.Equals(email, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<List<Dal.User>> GetAllWithIncludesAsync()
+    {
+        var ctx = _uow.GetContext();
+        return await ctx.Users
+            .Include(u => u.Group)
+            .Include(u => u.Teacher)
+                .ThenInclude(t => t!.Department)
+            .AsNoTracking()
+            .ToListAsync();
+    }
+
+    private async Task<Dal.User?> FindByIdWithIncludesAsync(int id)
+    {
+        var ctx = _uow.GetContext();
+        return await ctx.Users
+            .Include(u => u.Group)
+            .Include(u => u.Teacher)
+                .ThenInclude(t => t!.Department)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == id);
     }
 }
