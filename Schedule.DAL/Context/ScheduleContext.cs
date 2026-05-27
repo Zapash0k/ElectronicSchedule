@@ -22,6 +22,10 @@ public class ScheduleContext : DbContext
             e.HasIndex(u => u.Email).IsUnique();
             e.HasIndex(u => u.Username).IsUnique();
             e.Property(u => u.Role).HasConversion<string>();
+            e.HasOne(u => u.Group)
+             .WithMany()
+             .HasForeignKey(u => u.GroupId)
+             .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Teacher>(e =>
